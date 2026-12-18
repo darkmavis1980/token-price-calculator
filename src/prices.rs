@@ -1,7 +1,8 @@
 pub fn get_google_model_prices(model: &str) -> (f32, f32) {
     match model {
-        "gemini-4-carbon" => (2.0, 10.0),
-        "gemini-4-argon" => (2.0, 10.0),
+        "gemini-4-carbon" => (4.0, 20.0),
+        "gemini-4-neon" => (3.0, 15.0),
+        "gemini-4-hydrogen" => (1.5, 7.5),
         "gemini-3.8-flash" => (0.75, 3.75),
         "gemini-3.6-flash" => (0.75, 3.75),
         "gemini-3.5-flash-lite" => (0.3, 2.5),
@@ -9,9 +10,6 @@ pub fn get_google_model_prices(model: &str) -> (f32, f32) {
         "gemini-3.1-pro-preview-200k" => (4.0, 18.0),
         "gemini-3.1-flash-lite" => (0.25, 1.5),
         "gemini-3-flash-preview" => (0.5, 3.0),
-        "gemini-2.5-pro" => (1.25, 10.0),
-        "gemini-2.5-pro-200k" => (2.5, 15.0),
-        "gemini-2.5-flash" => (0.3, 2.5),
         "gemini-2.5-flash-lite" => (0.1, 0.4),
         _ => (0.75, 3.75)
     }
@@ -19,6 +17,7 @@ pub fn get_google_model_prices(model: &str) -> (f32, f32) {
 
 pub fn get_perplexity_model_prices(model: &str) -> (f32, f32) {
     match model {
+        "perplexity/hydra-1-flash" => (0.15, 0.5),
         "perplexity/sonar" => (0.25, 2.5),
         "perplexity/kimi-k3" => (3.0, 15.0),
         "perplexity/glm-5.3" => (1.4, 4.4),
@@ -35,6 +34,12 @@ pub fn get_perplexity_model_prices(model: &str) -> (f32, f32) {
 
 pub fn get_openai_model_prices(model: &str) -> (f32, f32) {
     match model {
+        "gpt-6.3-astra" => (8.0, 40.0),
+        "gpt-6.3-astra-272k" => (16.0, 60.0),
+        "gpt-6.2-astra" => (8.0, 40.0),
+        "gpt-6.2-astra-272k" => (16.0, 60.0),
+        "gpt-6.2-sol" => (2.0, 10.0),
+        "gpt-6.2-sol-272k" => (4.0, 15.0),
         "gpt-6-astra" => (10.0, 50.0),
         "gpt-6-astra-272k" => (20.0, 75.0),
         "gpt-6.1-sol" => (2.0, 10.0),
@@ -45,8 +50,8 @@ pub fn get_openai_model_prices(model: &str) -> (f32, f32) {
         "gpt-6-sol-272k" => (4.0, 15.0),
         "gpt-6-luna" => (0.1, 0.5),
         "gpt-6-luna-272k" => (0.2, 0.75),
-        "gpt-5.6-sol" => (4.0, 20.0),
-        "gpt-5.6-sol-272k" => (8.0, 30.0),
+        "gpt-5.6-sol" => (5.0, 30.0),
+        "gpt-5.6-sol-272k" => (10.0, 45.0),
         "gpt-5.6-terra" => (2.0, 12.0),
         "gpt-5.6-terra-272k" => (4.0, 18.0),
         "gpt-5.6-luna" => (0.2, 1.2),
@@ -65,16 +70,10 @@ pub fn get_openai_model_prices(model: &str) -> (f32, f32) {
         "gpt-5.2" => (1.75, 14.0),
         "gpt-5.2-pro" => (21.0, 168.0),
         "gpt-5.1" => (1.25, 10.0),
-        "gpt-5" => (1.25, 10.0),
-        "gpt-5-mini" => (0.25, 2.0),
-        "gpt-5-nano" => (0.05, 0.4),
-        "gpt-5-pro" => (15.0, 120.0),
         "gpt-4.1" => (2.0, 8.0),
         "gpt-4.1-mini" => (0.4, 1.6),
         "gpt-4o" => (2.5, 10.0),
         "gpt-4o-mini" => (0.15, 0.6),
-        "o3" => (2.0, 8.0),
-        "o3-pro" => (20.0, 80.0),
         _ => (2.0, 10.0)
     }
 }
@@ -93,7 +92,6 @@ pub fn get_anthropic_model_prices(model: &str) -> (f32, f32) {
         "claude-sonnet-5-5" => (2.0, 10.0),
         "claude-sonnet-5" => (2.0, 10.0),
         "claude-sonnet-4-6" => (3.0, 15.0),
-        "claude-sonnet-4-5" => (3.0, 15.0),
         "claude-haiku-5-5" => (0.1, 0.5),
         "claude-haiku-5-5-100k" => (0.5, 2.5),
         "claude-haiku-4-5" => (1.0, 5.0),
@@ -102,9 +100,9 @@ pub fn get_anthropic_model_prices(model: &str) -> (f32, f32) {
 }
 pub fn get_groq_model_prices(model: &str) -> (f32, f32) {
     match model {
-        "openai/gpt-oss-120b" => (0.15, 0.6),
-        "openai/gpt-oss-20b" => (0.075, 0.3),
-        _ => (0.075, 0.3)
+        "openai/gpt-oss-120b" => (0.33, 0.71),
+        "openai/gpt-oss-20b" => (0.17, 0.36),
+        _ => (0.17, 0.36)
     }
 }
 
@@ -130,6 +128,12 @@ pub const PROVIDERS: [&str; 5] = ["openai", "google", "perplexity", "groq", "ant
 pub fn get_provider_models(provider: &str) -> Vec<&str> {
     match provider {
         "openai" => vec![
+            "gpt-6.3-astra",
+            "gpt-6.3-astra-272k",
+            "gpt-6.2-astra",
+            "gpt-6.2-astra-272k",
+            "gpt-6.2-sol",
+            "gpt-6.2-sol-272k",
             "gpt-6-astra",
             "gpt-6-astra-272k",
             "gpt-6.1-sol",
@@ -160,20 +164,15 @@ pub fn get_provider_models(provider: &str) -> Vec<&str> {
             "gpt-5.2",
             "gpt-5.2-pro",
             "gpt-5.1",
-            "gpt-5",
-            "gpt-5-mini",
-            "gpt-5-nano",
-            "gpt-5-pro",
             "gpt-4.1",
             "gpt-4.1-mini",
             "gpt-4o",
             "gpt-4o-mini",
-            "o3",
-            "o3-pro",
         ],
         "google" => vec![
             "gemini-4-carbon",
-            "gemini-4-argon",
+            "gemini-4-neon",
+            "gemini-4-hydrogen",
             "gemini-3.8-flash",
             "gemini-3.6-flash",
             "gemini-3.5-flash-lite",
@@ -181,12 +180,10 @@ pub fn get_provider_models(provider: &str) -> Vec<&str> {
             "gemini-3.1-pro-preview-200k",
             "gemini-3.1-flash-lite",
             "gemini-3-flash-preview",
-            "gemini-2.5-pro",
-            "gemini-2.5-pro-200k",
-            "gemini-2.5-flash",
             "gemini-2.5-flash-lite",
         ],
         "perplexity" => vec![
+            "perplexity/hydra-1-flash",
             "perplexity/sonar",
             "perplexity/kimi-k3",
             "perplexity/glm-5.3",
@@ -211,7 +208,6 @@ pub fn get_provider_models(provider: &str) -> Vec<&str> {
             "claude-sonnet-5-5",
             "claude-sonnet-5",
             "claude-sonnet-4-6",
-            "claude-sonnet-4-5",
             "claude-haiku-5-5",
             "claude-haiku-5-5-100k",
             "claude-haiku-4-5",
@@ -275,10 +271,12 @@ mod tests {
     }
 
     #[test]
-    fn test_get_model_prices_gpt_5() {
-        assert_eq!(get_model_prices("openai", "gpt-5"), (1.25, 10.0));
-        assert_eq!(get_model_prices("openai", "gpt-5-mini"), (0.25, 2.0));
-        assert_eq!(get_model_prices("openai", "gpt-5-nano"), (0.05, 0.4));
+    fn test_get_model_prices_gpt_6_3_astra_and_5_6_sol() {
+        assert_eq!(get_model_prices("openai", "gpt-6.3-astra"), (8.0, 40.0));
+        assert_eq!(get_model_prices("openai", "gpt-6.3-astra-272k"), (16.0, 60.0));
+        assert_eq!(get_model_prices("openai", "gpt-6.2-sol-272k"), (4.0, 15.0));
+        assert_eq!(get_model_prices("openai", "gpt-5.6-sol"), (5.0, 30.0));
+        assert_eq!(get_model_prices("openai", "gpt-5.6-sol-272k"), (10.0, 45.0));
     }
 
     #[test]
@@ -302,12 +300,14 @@ mod tests {
 
     #[test]
     fn test_get_model_prices_gemini_4() {
-        assert_eq!(get_model_prices("google", "gemini-4-carbon"), (2.0, 10.0));
-        assert_eq!(get_model_prices("google", "gemini-4-argon"), (2.0, 10.0));
+        assert_eq!(get_model_prices("google", "gemini-4-carbon"), (4.0, 20.0));
+        assert_eq!(get_model_prices("google", "gemini-4-neon"), (3.0, 15.0));
+        assert_eq!(get_model_prices("google", "gemini-4-hydrogen"), (1.5, 7.5));
     }
 
     #[test]
     fn test_get_model_prices_perplexity_agent_api() {
+        assert_eq!(get_model_prices("perplexity", "perplexity/hydra-1-flash"), (0.15, 0.5));
         assert_eq!(get_model_prices("perplexity", "perplexity/sonar"), (0.25, 2.5));
         assert_eq!(get_model_prices("perplexity", "perplexity/kimi-k3"), (3.0, 15.0));
         assert_eq!(get_model_prices("perplexity", "perplexity/deepseek-v4-pro-0813"), (1.32, 3.96));
@@ -322,12 +322,6 @@ mod tests {
     fn test_get_model_prices_gemini_3_1_pro_preview() {
         assert_eq!(get_model_prices("google", "gemini-3.1-pro-preview"), (2.0, 12.0));
         assert_eq!(get_model_prices("google", "gemini-3.1-pro-preview-200k"), (4.0, 18.0));
-    }
-
-    #[test]
-    fn test_get_model_prices_gemini_2_5_pro() {
-        assert_eq!(get_model_prices("google", "gemini-2.5-pro"), (1.25, 10.0));
-        assert_eq!(get_model_prices("google", "gemini-2.5-pro-200k"), (2.5, 15.0));
     }
 
     #[test]
@@ -352,7 +346,7 @@ mod tests {
 
     #[test]
     fn test_get_model_prices_groq_gpt_oss() {
-        assert_eq!(get_model_prices("groq", "openai/gpt-oss-120b"), (0.15, 0.6));
-        assert_eq!(get_model_prices("groq", "openai/gpt-oss-20b"), (0.075, 0.3));
+        assert_eq!(get_model_prices("groq", "openai/gpt-oss-120b"), (0.33, 0.71));
+        assert_eq!(get_model_prices("groq", "openai/gpt-oss-20b"), (0.17, 0.36));
     }
 }
