@@ -2,7 +2,7 @@
 
 Primary sources per provider, plus gotchas learned on previous runs. Update this file when a URL moves or a new trap shows up.
 
-Last verified: 2026-11-10.
+Last verified: 2026-12-18.
 
 ## OpenAI
 - Pricing: https://developers.openai.com/api/docs/pricing (platform.openai.com/docs/pricing 301-redirects here)
@@ -10,7 +10,7 @@ Last verified: 2026-11-10.
 - Deprecations: https://developers.openai.com/api/docs/deprecations
 - Gotchas:
   - Use the `"tier":"standard"` table embedded in the page data. Many cells are rendered client-side, so curl the raw HTML and parse it; WebFetch's summary omitted gpt-5.3-codex last time.
-  - The ">272K" prices are not in the server-rendered HTML; they live in a hardcoded `m.standard` table in the pricing page's JS bundle (`/_astro/pricing.*.js`). Some models (e.g. gpt-5.5-pro) have a long-context price there but no rule on their model page.
+  - The ">272K" prices are not in the server-rendered HTML; they live in a `standard:{...}` table in a separate JS chunk, `/_astro/pricing-data.*.js` (imported by `/_astro/pricing.*.js`; it moved there by 2026-12-18). Some models (e.g. gpt-5.5-pro) have a long-context price there but no rule on their model page.
   - Long context (>272K input tokens) is typically 2x input / 1.5x output for the whole request, but only for models whose page says so.
   - Many models carry a shutdown date a few weeks out — check deprecations before keeping older ones.
 
@@ -39,7 +39,7 @@ Last verified: 2026-11-10.
 - Changelog: https://docs.perplexity.ai/changelog
 - Migration guide: https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview
 - Gotchas:
-  - Sonar Chat Completions support ended 2026-09-27; sync/streaming requests are reformulated as Agent API requests (billing rate undocumented). As of 2026-11-10 the repo keeps legacy `sonar*` plus Perplexity-hosted `perplexity/*` Agent API models; resold OpenAI/Anthropic/Google/xAI models are skipped as duplicates. Re-check whether to drop legacy Sonar.
+  - Sonar Chat Completions support ended 2026-09-27; sync/streaming requests are reformulated as Agent API requests (billing rate undocumented). As of 2026-12-18 (still no billing statement for reformulated requests) the repo keeps legacy `sonar*` plus Perplexity-hosted `perplexity/*` Agent API models; resold OpenAI/Anthropic/Google/xAI models are skipped as duplicates. Re-check whether to drop legacy Sonar.
   - Agent API effort levels (formerly presets) have no own price; they bill at the underlying model's rate.
   - Token prices exclude per-request search fees and Deep Research extras (citation/reasoning tokens, search queries). The calculator only models tokens.
 
