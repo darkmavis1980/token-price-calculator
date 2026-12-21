@@ -98,6 +98,8 @@ If your cloud provider has its own firewall or security group, open 80 and 443 t
 
 ## 5. Check it from outside
 
+Open `https://YOUR.DOMAIN/` in a browser for the web UI (from v0.24.0). From a terminal:
+
 ```sh
 curl -s https://YOUR.DOMAIN/health
 curl -s https://YOUR.DOMAIN/v1/providers/anthropic/models
