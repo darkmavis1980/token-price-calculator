@@ -38,7 +38,8 @@ CI (`.github/workflows/rust.yml`) runs `cargo build`, `cargo test` and `cargo te
 - `src/main.rs`: the CLI. clap args, menus, stdin parsing, output. Rejects unknown providers/models, then calls `cost::estimate`. Bad input prints `Error: ...` and exits 1.
 - `src/prices.rs`: the whole data model. `PROVIDERS` array (`[&str; N]`), one `get_<provider>_model_prices` match per provider returning `(input, output)` as `f64`, a `get_model_prices` dispatcher, `get_provider_models` (menu list per provider), and `find_model_prices`, the strict lookup that returns `None` for ids not in the menu list.
 - `src/cost/mod.rs`: `CostResponse { num_tokens: u64, cost: f64 }` (`tokens * requests * price / 1M`, `None` on overflow) and `estimate(...) -> Result<Estimate, EstimateError>`, the single entry point used by both front ends.
-- `src/server.rs`: axum `app()` router. `GET /health`, `GET /v1/providers`, `GET /v1/providers/{provider}/models[/{*model}]`, `POST /v1/estimate`. JSON errors `{"error": ...}`. Tests use `tower::ServiceExt::oneshot`.
+- `src/server.rs`: axum `app()` router. `GET /` (web UI), `GET /health`, `GET /v1/providers`, `GET /v1/providers/{provider}/models[/{*model}]`, `POST /v1/estimate`. JSON errors `{"error": ...}`. Tests use `tower::ServiceExt::oneshot`.
+- `src/web/`: the web UI (`index.html`, `app.js`, `app.css`), vanilla JS with no build step. `server.rs` embeds the files with `include_str!` and serves them at `/`, `/app.js` and `/app.css` under a strict CSP, so the page must not contain inline `<script>`, `<style>` or `style=` attributes (a test checks this). Setting styles from JS (`el.style.width = ...`) is allowed.
 - `src/bin/calculator-server.rs`: binds `BIND_ADDR`, serves, shuts down cleanly on SIGTERM/Ctrl-C.
 - `src/helpers.rs`: float-to-string formatting (`format_usd` shows 6 decimals for sub-cent amounts).
 - `deploy/`: systemd unit and nginx sample for the Ubuntu deployment.
