@@ -2,7 +2,7 @@
 
 use axum::{
     extract::{rejection::JsonRejection, Path},
-    http::StatusCode,
+    http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -15,6 +15,10 @@ use crate::prices::{find_model_prices, get_provider_models, is_known_provider, P
 
 pub fn app() -> Router {
     Router::new()
+        // Web UI: three static files compiled into the binary
+        .route("/", get(web_index))
+        .route("/app.js", get(web_js))
+        .route("/app.css", get(web_css))
         .route("/health", get(health))
         .route("/v1/providers", get(list_providers))
         .route("/v1/providers/{provider}/models", get(list_models))
@@ -66,6 +70,45 @@ pub struct EstimateRequest {
     /// Average completion (output) tokens per request
     pub completion_tokens: u64,
     pub requests: u64,
+}
+
+const INDEX_HTML: &str = include_str!("web/index.html");
+const APP_JS: &str = include_str!("web/app.js");
+const APP_CSS: &str = include_str!("web/app.css");
+
+/// Strict policy: the page loads only its own script, styles and API, nothing inline
+/// (the favicon is a data: URI) and nothing from other origins.
+const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
+connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+fn static_file(content_type: &'static str, body: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
+            // Revalidate every time, so a redeploy with new prices shows up at once
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-cache")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+async fn web_index() -> Response {
+    let mut response = static_file("text/html; charset=utf-8", INDEX_HTML);
+    response.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+    );
+    response
+}
+
+async fn web_js() -> Response {
+    static_file("text/javascript; charset=utf-8", APP_JS)
+}
+
+async fn web_css() -> Response {
+    static_file("text/css; charset=utf-8", APP_CSS)
 }
 
 async fn health() -> Json<serde_json::Value> {
@@ -156,6 +199,45 @@ mod tests {
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
             .unwrap()
+    }
+
+    async fn send_raw(req: Request<Body>) -> (StatusCode, axum::http::HeaderMap, String) {
+        let response = app().oneshot(req).await.unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn serves_web_ui_with_csp() {
+        let (status, headers, body) = send_raw(get("/")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
+        assert!(headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("script-src 'self'"));
+        assert!(body.contains(r#"<script src="/app.js" defer></script>"#));
+    }
+
+    #[tokio::test]
+    async fn serves_web_assets() {
+        let (status, headers, body) = send_raw(get("/app.js")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
+        assert!(body.contains("/v1/estimate"));
+
+        let (status, headers, _) = send_raw(get("/app.css")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "text/css; charset=utf-8");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-cache");
+    }
+
+    #[test]
+    fn web_ui_has_no_inline_script_or_style() {
+        // The CSP blocks inline code, so it must not creep back into the page
+        assert!(!INDEX_HTML.contains("<script>"));
+        assert!(!INDEX_HTML.contains("<style"));
+        assert!(!INDEX_HTML.contains(" style="));
+        assert!(!INDEX_HTML.contains(" onclick="));
     }
 
     #[tokio::test]
