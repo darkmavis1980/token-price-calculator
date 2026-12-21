@@ -1,0 +1,124 @@
+# Deploying the API on an Ubuntu server
+
+This runs `calculator-server` as a locked-down systemd service on `127.0.0.1:3000`, behind nginx for TLS and rate limiting.
+
+```
+internet ──443──▶ nginx (TLS, 10 req/s per IP) ──▶ 127.0.0.1:3000 calculator-server (systemd)
+```
+
+The server has no state, config files or outbound calls. Prices are compiled into the binary, so **a price update means deploying a new binary**.
+
+Tested layout: Ubuntu 24.04 LTS. 22.04 works the same way.
+
+## 0. Before you start
+
+- SSH access with `sudo`.
+- A DNS `A` (and/or `AAAA`) record such as `api.example.com` pointing at the server. You need it for the TLS certificate.
+- Check the CPU architecture, because you need the matching binary:
+
+  ```sh
+  uname -m   # x86_64 -> x86_64-unknown-linux-gnu, aarch64 -> aarch64-unknown-linux-gnu
+  ```
+
+## 1. Get the binary
+
+### Option A: from a GitHub release (recommended)
+
+Releases from the version after 0.22.0 onward include `calculator-server` in each archive. Replace the version and the target:
+
+```sh
+VERSION=v0.23.0
+TARGET=x86_64-unknown-linux-gnu
+cd /tmp
+curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/$VERSION/token_calculator-$VERSION-$TARGET.tar.gz
+curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/$VERSION/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf token_calculator-$VERSION-$TARGET.tar.gz
+sudo install -m 0755 calculator-server /usr/local/bin/calculator-server
+```
+
+The release binaries link against glibc from the GitHub `ubuntu-latest` runner. If the server's Ubuntu is older than the runner and the binary fails with a `GLIBC_x.yy not found` error, use option B.
+
+### Option B: build on the server
+
+```sh
+sudo apt update && sudo apt install -y build-essential curl git
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+
+git clone https://github.com/darkmavis1980/token_calculator.git
+cd token_calculator
+cargo build --release --locked --features server --bin calculator-server
+sudo install -m 0755 target/release/calculator-server /usr/local/bin/calculator-server
+```
+
+On a small instance (1 GB RAM) the first build can run out of memory. Add swap, or use option A.
+
+## 2. Run it as a systemd service
+
+From a checkout of this repo (or copy the file over):
+
+```sh
+sudo cp deploy/calculator-server.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now calculator-server
+systemctl status calculator-server
+curl -s http://127.0.0.1:3000/health    # {"status":"ok","version":"..."}
+```
+
+The unit uses `DynamicUser=yes` and a strict sandbox, because the service needs no files or privileges. To change the port, edit `Environment=BIND_ADDR=...` and keep it on `127.0.0.1`.
+
+Logs: `journalctl -u calculator-server -f`.
+
+## 3. nginx + TLS
+
+```sh
+sudo apt install -y nginx certbot python3-certbot-nginx
+sudo cp deploy/nginx.conf.sample /etc/nginx/sites-available/token-calculator
+sudo sed -i 's/api.example.com/YOUR.DOMAIN/' /etc/nginx/sites-available/token-calculator
+sudo ln -s /etc/nginx/sites-available/token-calculator /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+
+sudo certbot --nginx -d YOUR.DOMAIN   # gets a Let's Encrypt cert, adds the 443 block and the HTTP->HTTPS redirect
+```
+
+Certbot installs a timer that renews the certificate automatically (`systemctl list-timers | grep certbot`).
+
+## 4. Firewall
+
+Only SSH and nginx should be reachable. Port 3000 stays private because the service binds to loopback.
+
+```sh
+sudo ufw allow OpenSSH
+sudo ufw allow 'Nginx Full'
+sudo ufw enable
+```
+
+If your cloud provider has its own firewall or security group, open 80 and 443 there too.
+
+## 5. Check it from outside
+
+```sh
+curl -s https://YOUR.DOMAIN/health
+curl -s https://YOUR.DOMAIN/v1/providers/anthropic/models
+curl -s -X POST https://YOUR.DOMAIN/v1/estimate \
+  -H 'content-type: application/json' \
+  -d '{"provider":"anthropic","model":"claude-opus-5-5","prompt_tokens":1000,"completion_tokens":500,"requests":1000}'
+```
+
+## Updating
+
+Repeat step 1 with the new version (option A) or `git pull` and rebuild (option B). Then:
+
+```sh
+sudo systemctl restart calculator-server
+curl -s http://127.0.0.1:3000/health   # the version field should show the new version
+```
+
+The server shuts down cleanly on SIGTERM, so a restart drops no in-flight requests. Expect about a second of downtime. That's fine for this service.
+
+## Not covered yet
+
+- **CORS.** Add it (with `tower-http`'s `CorsLayer`) only if a browser front end on another origin will call the API.
+- **Authentication.** The API is public and read-only. nginx rate limiting is the only abuse control.
+- **Automated deploys.** A GitHub Actions job could SSH in and run the update steps after each release.
