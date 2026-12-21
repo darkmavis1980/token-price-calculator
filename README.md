@@ -18,8 +18,8 @@ Prebuilt binaries for Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Wi
 
 ```sh
 # Example for macOS on Apple Silicon, replace the version and target as needed
-curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/v0.20.1/token_calculator-v0.20.1-aarch64-apple-darwin.tar.gz
-tar -xzf token_calculator-v0.20.1-aarch64-apple-darwin.tar.gz
+curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/v0.23.0/token_calculator-v0.23.0-aarch64-apple-darwin.tar.gz
+tar -xzf token_calculator-v0.23.0-aarch64-apple-darwin.tar.gz
 ./calculator
 ```
 
@@ -45,6 +45,34 @@ Then you can run the binary file with:
 ```sh
 ./target/release/calculator
 ```
+
+## HTTP API
+
+From v0.23.0 onward, the same calculator is also available as an HTTP API (axum + tokio), in a separate `calculator-server` binary behind the `server` cargo feature:
+
+```sh
+cargo run --features server --bin calculator-server   # listens on 127.0.0.1:3000, set BIND_ADDR to change it
+```
+
+| Method & path | Returns |
+|---|---|
+| `GET /health` | `{"status":"ok","version":"..."}` |
+| `GET /v1/providers` | List of provider keys |
+| `GET /v1/providers/{provider}/models` | Models with `input_per_million` / `output_per_million` USD prices |
+| `GET /v1/providers/{provider}/models/{model}` | One model. Ids with a slash work as-is (`/v1/providers/groq/models/openai/gpt-oss-120b`) |
+| `POST /v1/estimate` | Cost breakdown for a JSON body (see below) |
+
+```sh
+curl -s -X POST http://127.0.0.1:3000/v1/estimate \
+  -H 'content-type: application/json' \
+  -d '{"provider":"anthropic","model":"claude-opus-5-5","prompt_tokens":1000,"completion_tokens":500,"requests":1000}'
+# {"provider":"anthropic","model":"claude-opus-5-5","requests":1000,"input_price_per_million":4.0,"output_price_per_million":20.0,
+#  "input":{"num_tokens":1000000,"cost":4.0},"output":{"num_tokens":500000,"cost":10.0},"total_tokens":1500000,"total_cost":14.0}
+```
+
+`prompt_tokens` and `completion_tokens` are averages per request. Errors are JSON `{"error": "..."}`: 404 for an unknown provider or model in a path, 422 for an unknown provider or model or invalid fields in an estimate body, 415 without `Content-Type: application/json`.
+
+To run it on an Ubuntu server with systemd and nginx, see [docs/deploy-ubuntu.md](docs/deploy-ubuntu.md).
 
 ## Set the model
 

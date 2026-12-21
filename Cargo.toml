@@ -1,15 +1,38 @@
 [package]
 name = "token_calculator"
-version = "0.22.0"
+version = "0.23.0"
 edition = "2021"
+default-run = "calculator"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+default = []
+# Builds the `calculator-server` HTTP API binary (axum + tokio)
+server = ["dep:axum", "dep:tokio", "dep:serde_json"]
 
 [dependencies]
 clap = { version = "4.5.1", features = ["derive"] }
 inquire = "0.9.1"
 num-format = "0.4.4"
+serde = { version = "1.0.230", features = ["derive"] }
+axum = { version = "0.8.9", optional = true }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "signal"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }
+http-body-util = "0.1.5"
+
+[lib]
+name = "token_calculator"
+path = "src/lib.rs"
 
 [[bin]]
 name = "calculator"
 path = "src/main.rs"
+
+[[bin]]
+name = "calculator-server"
+path = "src/bin/calculator-server.rs"
+required-features = ["server"]

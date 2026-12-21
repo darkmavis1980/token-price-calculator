@@ -1,0 +1,41 @@
+# systemd unit for the token_calculator HTTP API.
+# Install: sudo cp deploy/calculator-server.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now calculator-server
+[Unit]
+Description=token_calculator HTTP API
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/calculator-server
+# Loopback only: nginx is the public entry point (TLS, rate limiting)
+Environment=BIND_ADDR=127.0.0.1:3000
+Restart=on-failure
+RestartSec=2
+
+# The service needs no files, state or privileges, so lock it down
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# AF_UNIX: tokio's signal handling uses a socket pair internally
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

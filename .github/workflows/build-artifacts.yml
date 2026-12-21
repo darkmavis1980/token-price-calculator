@@ -9,6 +9,7 @@ on:
 
 env:
   PROJECT_NAME: calculator
+  SERVER_NAME: calculator-server
 
 jobs:
   build:
@@ -45,15 +46,16 @@ jobs:
       with:
         key: ${{ matrix.target }}
 
+    # --features server also builds the calculator-server HTTP API binary
     - name: Build
-      run: cargo build --release --locked --target ${{ matrix.target }}
+      run: cargo build --release --locked --features server --target ${{ matrix.target }}
 
     # tar.gz keeps the executable bit on Linux/macOS, so the binary runs without chmod
     - name: Package (Unix)
       if: runner.os != 'Windows'
       run: |
         mkdir artifacts
-        tar -czf "artifacts/${ARCHIVE_NAME}.tar.gz" -C "target/${{ matrix.target }}/release" "${PROJECT_NAME}"
+        tar -czf "artifacts/${ARCHIVE_NAME}.tar.gz" -C "target/${{ matrix.target }}/release" "${PROJECT_NAME}" "${SERVER_NAME}"
         echo "ASSET=artifacts/${ARCHIVE_NAME}.tar.gz" >> "$GITHUB_ENV"
 
     - name: Package (Windows)
@@ -61,7 +63,7 @@ jobs:
       shell: pwsh
       run: |
         mkdir artifacts
-        Compress-Archive -Path target/${{ matrix.target }}/release/$env:PROJECT_NAME.exe -DestinationPath artifacts/$env:ARCHIVE_NAME.zip
+        Compress-Archive -Path target/${{ matrix.target }}/release/$env:PROJECT_NAME.exe, target/${{ matrix.target }}/release/$env:SERVER_NAME.exe -DestinationPath artifacts/$env:ARCHIVE_NAME.zip
         "ASSET=artifacts/$env:ARCHIVE_NAME.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
 
     # archive: false uploads the tar.gz/zip as-is instead of wrapping it in another zip

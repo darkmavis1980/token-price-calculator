@@ -1,16 +1,13 @@
+use std::io::{self, BufRead};
+use std::process::ExitCode;
+
 use clap::Parser;
-use num_format::{Locale, ToFormattedString};
 use inquire::Select;
+use num_format::{Locale, ToFormattedString};
 
-mod cost; // Import the module from the cost folder, looking for mod.rs file
-mod prices; // Import the module from the prices.rs file
-mod helpers; // Import the module from the helpers.rs file
-
-use cost::CostResponse;
-use prices::get_model_prices; // Exposes the get_model_prices function from the prices module
-use prices::get_provider_models;
-use prices::PROVIDERS;
-use helpers::convert_float_to_string;
+use token_calculator::cost::estimate;
+use token_calculator::helpers::format_usd;
+use token_calculator::prices::{find_model_prices, get_provider_models, is_known_provider, PROVIDERS};
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -24,67 +21,87 @@ struct Args {
     provider: String,
 }
 
-fn main() {
-    let args = Args::parse();
-    let mut input = String::new();
-    let mut output = String::new();
-    let mut num_request = String::new();
-
-    let mut additinal_costs: f32 = 0.0;
-
-    let model: String;
-    let provider: String;
-
-    if args.provider.is_empty() {
-        let answer = Select::new("What provider are you using?", PROVIDERS.to_vec()).prompt();
-        provider = answer.unwrap().to_string();
-    } else {
-        provider = args.provider;
-    }
-
-    if args.model.is_empty() {
-        let answer = Select::new("What model are you using?", get_provider_models(&provider).to_vec()).prompt();
-        model = answer.unwrap().to_string();
-    } else {
-        model = args.model;
-    }
-
-    println!("Using model: {}", model.to_string());
-    let (_price_input_1k, _price_output_1k) = get_model_prices(&provider, &model);
-
-    println!("Please enter the amount of average prompt tokens");
-    std::io::stdin().read_line(&mut input).unwrap();
-    let input_tokens: i32 = input.trim().parse::<i32>().unwrap();
-
-    println!("Please enter the amount of average completition tokens");
-    std::io::stdin().read_line(&mut output).unwrap();
-    let output_tokens: i32 = output.trim().parse::<i32>().unwrap();
-
-    println!("Please enter the amount of requests");
-    std::io::stdin().read_line(&mut num_request).unwrap();
-    let requests_num: i32 = num_request.trim().parse::<i32>().unwrap();
-
-    let input_cost_response = CostResponse::calculate_cost(input_tokens, requests_num, _price_input_1k);
-    let output_cost_response = CostResponse::calculate_cost(output_tokens, requests_num, _price_output_1k);
-
-    let input_total_tokens: String = (input_cost_response.num_tokens as i32).to_formatted_string(&Locale::en);
-    let output_total_tokens: String = (output_cost_response.num_tokens as i32).to_formatted_string(&Locale::en);
-    let total_tokens = (input_cost_response.num_tokens + output_cost_response.num_tokens) as f32;
-    let total_cost = (input_cost_response.cost + output_cost_response.cost) as f32;
-
-    if provider == "perplexity" {
-        if model.ends_with("online") {
-            println!("Using Perplexity online model, adding additional online costs");
-            additinal_costs += prices::get_perplexity_online_requests_cost(requests_num) as f32;
-            println!("The online model costs are {} USD", convert_float_to_string(additinal_costs, 2));
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("Error: {}", message);
+            ExitCode::FAILURE
         }
     }
+}
 
-    println!("The prompt tokens will cost: {} USD, for {} tokens generated", convert_float_to_string(input_cost_response.cost, 2), input_total_tokens);
-    println!("The completition tokens will cost: {} USD, for {} tokens generated", convert_float_to_string(output_cost_response.cost, 2), output_total_tokens);
-    println!("Total tokens: {}", (total_tokens as i32).to_formatted_string(&Locale::en));
-    println!("Total cost with {}: {} USD", provider, convert_float_to_string(total_cost, 2));
-    if additinal_costs > 0.0 {
-        println!("Total cost, including online request are: {} USD", format!("{:.prec$}", (total_cost + additinal_costs), prec=2));
+fn run() -> Result<(), String> {
+    let args = Args::parse();
+
+    let provider = if args.provider.is_empty() {
+        Select::new("What provider are you using?", PROVIDERS.to_vec())
+            .prompt()
+            .map_err(|e| e.to_string())?
+            .to_string()
+    } else {
+        args.provider
+    };
+
+    if !is_known_provider(&provider) {
+        return Err(format!(
+            "unknown provider '{}'. Known providers: {}",
+            provider,
+            PROVIDERS.join(", ")
+        ));
     }
+
+    let model = if args.model.is_empty() {
+        Select::new("What model are you using?", get_provider_models(&provider))
+            .prompt()
+            .map_err(|e| e.to_string())?
+            .to_string()
+    } else {
+        args.model
+    };
+
+    // Check the model before asking for numbers, so a typo fails fast
+    if find_model_prices(&provider, &model).is_none() {
+        return Err(format!(
+            "unknown model '{}' for provider '{}'. Run without --model to pick from the list",
+            model, provider
+        ));
+    }
+
+    println!("Using model: {}", model);
+
+    let stdin = io::stdin();
+    let mut lines = stdin.lock().lines();
+    let prompt_tokens = read_number(&mut lines, "Please enter the amount of average prompt tokens")?;
+    let completion_tokens = read_number(&mut lines, "Please enter the amount of average completion tokens")?;
+    let requests = read_number(&mut lines, "Please enter the amount of requests")?;
+
+    let e = estimate(&provider, &model, prompt_tokens, completion_tokens, requests)
+        .map_err(|err| err.to_string())?;
+
+    println!(
+        "The prompt tokens will cost: {} USD, for {} tokens generated",
+        format_usd(e.input.cost),
+        e.input.num_tokens.to_formatted_string(&Locale::en)
+    );
+    println!(
+        "The completion tokens will cost: {} USD, for {} tokens generated",
+        format_usd(e.output.cost),
+        e.output.num_tokens.to_formatted_string(&Locale::en)
+    );
+    println!("Total tokens: {}", e.total_tokens.to_formatted_string(&Locale::en));
+    println!("Total cost with {}: {} USD", provider, format_usd(e.total_cost));
+    Ok(())
+}
+
+fn read_number(lines: &mut impl Iterator<Item = io::Result<String>>, prompt: &str) -> Result<u64, String> {
+    println!("{}", prompt);
+    let line = lines
+        .next()
+        .ok_or_else(|| "unexpected end of input".to_string())?
+        .map_err(|e| e.to_string())?;
+    let value = line.trim();
+    value
+        .parse::<u64>()
+        .map_err(|_| format!("'{}' is not a whole number of 0 or more", value))
 }
