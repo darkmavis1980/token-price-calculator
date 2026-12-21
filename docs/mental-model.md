@@ -67,9 +67,9 @@ The price table is the whole data model: `match` statements returning `(f32, f32
 | Scripted smoke test | `printf '1000\n500\n1000\n' \| cargo run -q -- --provider anthropic --model claude-opus-5-5` |
 | Tests | `cargo test` (unit tests sit inline in each module) |
 | CI | `.github/workflows/rust.yml`: build + test on push/PR to `main` |
-| Release | Push a `v*` tag. `release.yml` calls `build-artifacts.yml` (5 targets: Linux x86_64/ARM64, macOS ARM/Intel, Windows), adds `SHA256SUMS` and creates a GitHub release |
+| Release | Manual, after merging to `main`: Actions → Release → Run workflow on `main` with the version (`0.25.0`). `release.yml` checks branch, version and tag, runs the tests, calls `build-artifacts.yml` (5 targets: Linux x86_64/ARM64, macOS ARM/Intel, Windows), adds `SHA256SUMS`, then creates the tag and the GitHub release. Tag pushes don't trigger it |
 
-The version in `Cargo.toml` and the tag are bumped by hand, and so is the download example in the README (it hard-codes `v0.23.0`).
+The version in `Cargo.toml` is bumped by hand in the PR (the release workflow creates the tag), and so is the download example in the README (it hard-codes `v0.23.0`).
 
 ## 10. Invariants & traps (read before editing)
 

@@ -4,8 +4,15 @@ permissions:
   contents: read
 
 on:
+  # Manual test build: archives are named "dev" and nothing is released
   workflow_dispatch:
   workflow_call:
+    inputs:
+      version:
+        description: "Version used in the archive names, e.g. v0.25.0"
+        required: false
+        type: string
+        default: dev
 
 env:
   PROJECT_NAME: calculator
@@ -31,7 +38,7 @@ jobs:
             target: x86_64-pc-windows-msvc
 
     env:
-      ARCHIVE_NAME: token_calculator-${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}-${{ matrix.target }}
+      ARCHIVE_NAME: token_calculator-${{ inputs.version || 'dev' }}-${{ matrix.target }}
 
     steps:
     - uses: actions/checkout@v7

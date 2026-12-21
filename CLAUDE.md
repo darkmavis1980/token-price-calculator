@@ -30,7 +30,7 @@ printf '1000\n500\n1000\n' | cargo run -q -- --provider anthropic --model claude
 cargo run --features server --bin calculator-server
 ```
 
-CI (`.github/workflows/rust.yml`) runs `cargo build`, `cargo test` and `cargo test --features server` on push/PR to `main`. Pushing a `v*` tag triggers `release.yml`, which builds 5 targets via `build-artifacts.yml` (uses `--locked --features server`, so keep `Cargo.lock` in sync; each archive holds both binaries), adds `SHA256SUMS` and creates a GitHub release. The `Cargo.toml` version, the tag, and the hard-coded version in the README download example are all bumped by hand.
+CI (`.github/workflows/rust.yml`) runs `cargo build`, `cargo test` and `cargo test --features server` on push/PR to `main`. Releases are manual and run only from `main`, after the PR is merged: Actions tab → Release → Run workflow on `main`, entering the version without the `v` (e.g. `0.25.0`). `release.yml` checks that it runs on `main`, that the version matches `Cargo.toml` and that the tag doesn't exist yet, runs both test suites, builds 5 targets via `build-artifacts.yml` (uses `--locked --features server`, so keep `Cargo.lock` in sync; each archive holds both binaries), adds `SHA256SUMS`, then creates the `v<version>` tag and the GitHub release at the tested commit. **Pushing a tag does not release anything**, so don't create release tags by hand: an existing tag makes the release fail. Bump the `Cargo.toml` version and the README download example in the PR before releasing.
 
 ## Architecture
 
