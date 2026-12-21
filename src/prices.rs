@@ -1,4 +1,4 @@
-pub fn get_google_model_prices(model: &str) -> (f32, f32) {
+pub fn get_google_model_prices(model: &str) -> (f64, f64) {
     match model {
         "gemini-4-carbon" => (4.0, 20.0),
         "gemini-4-neon" => (3.0, 15.0),
@@ -15,7 +15,7 @@ pub fn get_google_model_prices(model: &str) -> (f32, f32) {
     }
 }
 
-pub fn get_perplexity_model_prices(model: &str) -> (f32, f32) {
+pub fn get_perplexity_model_prices(model: &str) -> (f64, f64) {
     match model {
         "perplexity/hydra-1-flash" => (0.15, 0.5),
         "perplexity/sonar" => (0.25, 2.5),
@@ -32,7 +32,7 @@ pub fn get_perplexity_model_prices(model: &str) -> (f32, f32) {
     }
 }
 
-pub fn get_openai_model_prices(model: &str) -> (f32, f32) {
+pub fn get_openai_model_prices(model: &str) -> (f64, f64) {
     match model {
         "gpt-6.3-astra" => (8.0, 40.0),
         "gpt-6.3-astra-272k" => (16.0, 60.0),
@@ -78,7 +78,7 @@ pub fn get_openai_model_prices(model: &str) -> (f32, f32) {
     }
 }
 
-pub fn get_anthropic_model_prices(model: &str) -> (f32, f32) {
+pub fn get_anthropic_model_prices(model: &str) -> (f64, f64) {
     match model {
         "claude-fable-5-2" => (8.0, 40.0),
         "claude-fable-5-1" => (10.0, 50.0),
@@ -98,7 +98,7 @@ pub fn get_anthropic_model_prices(model: &str) -> (f32, f32) {
         _ => (2.0, 10.0)
     }
 }
-pub fn get_groq_model_prices(model: &str) -> (f32, f32) {
+pub fn get_groq_model_prices(model: &str) -> (f64, f64) {
     match model {
         "openai/gpt-oss-120b" => (0.33, 0.71),
         "openai/gpt-oss-20b" => (0.17, 0.36),
@@ -106,7 +106,7 @@ pub fn get_groq_model_prices(model: &str) -> (f32, f32) {
     }
 }
 
-pub fn get_model_prices(provider: &str, model: &str) -> (f32, f32) {
+pub fn get_model_prices(provider: &str, model: &str) -> (f64, f64) {
     match provider {
         "openai" => get_openai_model_prices(model),
         "google" => get_google_model_prices(model),
@@ -117,15 +117,23 @@ pub fn get_model_prices(provider: &str, model: &str) -> (f32, f32) {
     }
 }
 
-pub fn get_perplexity_online_requests_cost(requests: i32) -> i32 {
-    let cost_per_million_requests: i32 = 5;
-    let cost = (requests as i32 * cost_per_million_requests) / 1000000;
-    cost
-}
-
 pub const PROVIDERS: [&str; 5] = ["openai", "google", "perplexity", "groq", "anthropic"];
 
-pub fn get_provider_models(provider: &str) -> Vec<&str> {
+pub fn is_known_provider(provider: &str) -> bool {
+    PROVIDERS.contains(&provider)
+}
+
+/// Strict price lookup in USD per 1M tokens: `None` when the provider or the
+/// model is not in the table, instead of the silent `_ =>` fallback price.
+pub fn find_model_prices(provider: &str, model: &str) -> Option<(f64, f64)> {
+    if get_provider_models(provider).iter().any(|m| *m == model) {
+        Some(get_model_prices(provider, model))
+    } else {
+        None
+    }
+}
+
+pub fn get_provider_models(provider: &str) -> Vec<&'static str> {
     match provider {
         "openai" => vec![
             "gpt-6.3-astra",
@@ -256,6 +264,27 @@ mod tests {
         let (input_price, output_price) = get_model_prices("unknown", "unknown");
         assert_eq!(input_price, 0.002);
         assert_eq!(output_price, 0.008);
+    }
+
+    #[test]
+    fn test_find_model_prices_known_model() {
+        assert_eq!(find_model_prices("anthropic", "claude-opus-5-5"), Some((4.0, 20.0)));
+        assert_eq!(find_model_prices("groq", "openai/gpt-oss-120b"), Some((0.33, 0.71)));
+    }
+
+    #[test]
+    fn test_find_model_prices_rejects_unknown() {
+        assert_eq!(find_model_prices("openai", "gpt-typo"), None);
+        assert_eq!(find_model_prices("unknown", "gpt-4o"), None);
+        // A model id from another provider is not accepted either
+        assert_eq!(find_model_prices("openai", "claude-opus-5-5"), None);
+    }
+
+    #[test]
+    fn test_is_known_provider() {
+        assert!(is_known_provider("anthropic"));
+        assert!(!is_known_provider("Anthropic"));
+        assert!(!is_known_provider(""));
     }
 
     #[test]
