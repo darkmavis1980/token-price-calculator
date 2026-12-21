@@ -69,7 +69,7 @@ The price table is the whole data model: `match` statements returning `(f32, f32
 | CI | `.github/workflows/rust.yml`: build + test on push/PR to `main` |
 | Release | Push a `v*` tag. `release.yml` calls `build-artifacts.yml` (5 targets: Linux x86_64/ARM64, macOS ARM/Intel, Windows), adds `SHA256SUMS` and creates a GitHub release |
 
-The version in `Cargo.toml` and the tag are bumped by hand, and so is the download example in the README (it hard-codes `v0.20.1`).
+The version in `Cargo.toml` and the tag are bumped by hand, and so is the download example in the README (it hard-codes `v0.23.0`).
 
 ## 10. Invariants & traps (read before editing)
 
