@@ -48,7 +48,7 @@ Then you can run the binary file with:
 
 ## HTTP API
 
-The same calculator is also available as an HTTP API (axum + tokio), in a separate `calculator-server` binary behind the `server` cargo feature:
+From v0.23.0 onward, the same calculator is also available as an HTTP API (axum + tokio), in a separate `calculator-server` binary behind the `server` cargo feature:
 
 ```sh
 cargo run --features server --bin calculator-server   # listens on 127.0.0.1:3000, set BIND_ADDR to change it

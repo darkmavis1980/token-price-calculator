@@ -6,7 +6,7 @@ This runs `calculator-server` as a locked-down systemd service on `127.0.0.1:300
 internet ──443──▶ nginx (TLS, 10 req/s per IP) ──▶ 127.0.0.1:3000 calculator-server (systemd)
 ```
 
-The server has no state, config files or outbound calls. Prices are compiled into the binary, so **a price update means deploying a new binary**.
+The API is available from **v0.23.0** onward. The server has no state, config files or outbound calls. Prices are compiled into the binary, so **a price update means deploying a new binary**.
 
 Tested layout: Ubuntu 24.04 LTS. 22.04 works the same way.
 
@@ -24,7 +24,7 @@ Tested layout: Ubuntu 24.04 LTS. 22.04 works the same way.
 
 ### Option A: from a GitHub release (recommended)
 
-Releases from the version after 0.22.0 onward include `calculator-server` in each archive. Replace the version and the target:
+Releases from v0.23.0 onward include `calculator-server` in each archive. Earlier releases have only the CLI. Replace the version (v0.23.0 or later) and the target:
 
 ```sh
 VERSION=v0.23.0
