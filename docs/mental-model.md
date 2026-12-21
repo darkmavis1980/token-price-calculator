@@ -1,7 +1,7 @@
 # Mental model: token_calculator
 
 Read this before you edit the code. It explains how the CLI is put together and where the traps are. The model and price list lives in [README.md](../README.md). The price-refresh workflow lives in [.claude/skills/update-model-prices/SKILL.md](../.claude/skills/update-model-prices/SKILL.md).
-_Last written: 2026-10-19 (v0.20.1, 40146f9)._
+_Last written: 2026-10-19 (v0.20.1, 40146f9). §10 updated 2026-12-21 for the library split and HTTP API (`src/lib.rs`, `src/server.rs`, `cost::estimate`); the diagrams in §2–3 still show the CLI-only layout. See CLAUDE.md for the current architecture list and [deploy-ubuntu.md](deploy-ubuntu.md) for serving the API._
 
 ## 1. What the product is, in one breath
 
@@ -73,11 +73,10 @@ The version in `Cargo.toml` and the tag are bumped by hand, and so is the downlo
 
 ## 10. Invariants & traps (read before editing)
 
-1. **The cost formula doesn't scale with token count.** `CostResponse::calculate_cost` (`src/cost/mod.rs:12`) returns the per-1M price as the cost whenever tokens are above zero. With Opus 5.5, 500 output tokens and 500,000 output tokens both print "20.00 USD". The code used to compute `num_tokens * pricing / 1_000_000`. Commit 5166f2a replaced that, and the tests in the same file now assert the wrong behaviour (`calculate_cost(100, 10, 0.5)` → `0.5`). Fixing it means updating those tests too.
-2. **`i32` overflow panics.** `tokens * requests` (`src/cost/mod.rs:9`) panics in debug builds and wraps in release builds once the product passes about 2.1B. For example, 100k tokens × 30k requests panics with `attempt to multiply with overflow`.
-3. **Unknown ids are silently priced at a fallback.** If you pass `--model` with a typo, the run carries on at that provider's `_ =>` price and prints no warning. An unknown `--provider` with `--model` falls to `(0.002, 0.008)` in `get_model_prices` (`src/prices.rs:106`), a stale per-1K-era value that's about 1000× too cheap. Without `--model`, an unknown provider gives an empty menu and the `unwrap` panics.
-4. **The Perplexity "online" surcharge is dead and also wrong.** No model ends in `online`, so `src/main.rs:75-81` never runs. `get_perplexity_online_requests_cost` (`src/prices.rs:110`) also uses integer division, so it returns 0 below 200k requests.
-5. **The variable names lie.** `_price_input_1k` / `_price_output_1k` (`src/main.rs:53`) hold per-**1M** prices. Don't use the names to work out the units.
-6. **The tests are coupled to the source text.** See §5. Keep each price arm on one line, in the form `"id" => (in, out),`.
-7. **Tier entries are user-selected.** Nothing compares the prompt size against the `-200k`/`-272k`/`-100k` thresholds. If you add auto-switching, the menu and README semantics change.
-8. **Prices are a dated snapshot.** The README's "as of" line and `references/providers.md` "Last verified" should move together whenever `src/prices.rs` changes.
+1. **The tests are coupled to the source text.** See §5. Keep each price arm on one line, in the form `"id" => (in, out),`.
+2. **Use the strict lookup.** `get_model_prices` still returns the `_ =>` fallback for unknown ids (and `(0.002, 0.008)` for an unknown provider). Front ends must go through `find_model_prices` or `cost::estimate`, which return `None` / `EstimateError` instead. The CLI and the API both do.
+3. **Two build configurations.** The axum/tokio server only compiles with `--features server`. Plain `cargo build` / `cargo test` never touch `src/server.rs`, so run `cargo test --features server` after changing library signatures. CI and the release workflow both use the feature.
+4. **Tier entries are user-selected.** Nothing compares the prompt size against the `-200k`/`-272k`/`-100k` thresholds. If you add auto-switching, the menu, the README and the API semantics all change.
+5. **Prices are a dated snapshot.** The README's "as of" line and `references/providers.md` "Last verified" should move together whenever `src/prices.rs` changes. A deployed server keeps serving the prices it was built with until it is redeployed.
+
+Fixed on 2026-12-21, kept here so old notes make sense: `calculate_cost` returned the per-1M price instead of scaling (now `tokens × requests × price / 1M`), `i32` overflow (now `u64` with `checked_mul`), silent fallback for unknown `--model`/`--provider` (now an error), `.unwrap()` panics on bad input (now `Error: ...` and exit 1), the dead Perplexity "online" surcharge (removed), and the misleading `_price_input_1k` names (gone).
