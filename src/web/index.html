@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM cost estimator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='12' width='14' height='8' rx='2' fill='%232f6db5'/%3E%3Crect x='17' y='12' width='12' height='8' rx='2' fill='%23c98a1a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="intro">
+      <h1>What will it cost?</h1>
+      <p>Pick a model and describe your traffic. Prices are the providers' standard tier, in US dollars.</p>
+    </header>
+
+    <form id="estimate-form" class="inputs" novalidate>
+      <div class="field">
+        <label for="provider">Provider</label>
+        <select id="provider" name="provider" disabled>
+          <option>Loading…</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="model">Model</label>
+        <select id="model" name="model" disabled aria-describedby="model-price">
+          <option>Loading…</option>
+        </select>
+        <p id="model-price" class="hint"></p>
+      </div>
+
+      <div class="field">
+        <label for="prompt">Prompt tokens per request</label>
+        <input id="prompt" name="prompt" type="text" inputmode="numeric" autocomplete="off" value="1000" aria-describedby="prompt-hint prompt-error">
+        <p id="prompt-hint" class="hint">Average input size, including the system prompt and any context you send.</p>
+        <p id="prompt-error" class="error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="completion">Completion tokens per request</label>
+        <input id="completion" name="completion" type="text" inputmode="numeric" autocomplete="off" value="500" aria-describedby="completion-hint completion-error">
+        <p id="completion-hint" class="hint">Average length of the model's reply.</p>
+        <p id="completion-error" class="error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="requests">Requests</label>
+        <input id="requests" name="requests" type="text" inputmode="numeric" autocomplete="off" value="1000" aria-describedby="requests-hint requests-error">
+        <p id="requests-hint" class="hint">How many calls you make in the period you're budgeting for.</p>
+        <p id="requests-error" class="error" hidden></p>
+      </div>
+    </form>
+
+    <section class="result" aria-labelledby="result-title">
+      <h2 id="result-title">Estimated cost</h2>
+      <output id="total" class="total" for="provider model prompt completion requests" aria-live="polite">–</output>
+      <p id="total-context" class="total-context"></p>
+
+      <div class="split" aria-hidden="true">
+        <span id="bar-prompt" class="split-prompt"></span>
+        <span id="bar-completion" class="split-completion"></span>
+      </div>
+
+      <dl class="breakdown">
+        <div class="row">
+          <dt><span class="swatch swatch-prompt" aria-hidden="true"></span>Prompt tokens</dt>
+          <dd><span id="prompt-tokens">–</span><span id="prompt-cost" class="row-cost">–</span></dd>
+        </div>
+        <div class="row">
+          <dt><span class="swatch swatch-completion" aria-hidden="true"></span>Completion tokens</dt>
+          <dd><span id="completion-tokens">–</span><span id="completion-cost" class="row-cost">–</span></dd>
+        </div>
+        <div class="row row-total">
+          <dt>All tokens</dt>
+          <dd><span id="total-tokens">–</span></dd>
+        </div>
+      </dl>
+
+      <div id="tier-hint" class="tier-hint" hidden>
+        <p id="tier-hint-text"></p>
+        <button id="tier-switch" type="button"></button>
+      </div>
+
+      <p id="status" class="status" role="status" hidden></p>
+    </section>
+
+    <footer class="colophon">
+      <p id="version">Prices are compiled into the token_calculator server.</p>
+      <p>The same estimate is available as JSON from <code>POST /v1/estimate</code>.</p>
+    </footer>
+  </main>
+</body>
+</html>
