@@ -56,6 +56,13 @@ cargo run --features server --bin calculator-server   # listens on 127.0.0.1:300
 
 Open `http://127.0.0.1:3000/` in a browser for the web UI: pick a provider and model, type your numbers, and the estimate updates as you type. The page has an 80s neon arcade look: the bill is drawn as a wall of 100 bricks split between prompt and completion cost, and you can play it. It is compiled into the binary and talks to the same API. Estimates are kept in the URL, so you can bookmark or share one.
 
+![The web UI: a form on the left, the estimated cost and a wall of blue and purple bricks on the right](docs/images/web-ui.png)
+
+<p>
+  <img src="docs/images/web-ui-game.png" height="480" alt="Playing the bill as a brick-breaker, with part of the wall knocked out">
+  <img src="docs/images/web-ui-mobile.png" height="480" alt="The estimate on a phone-sized screen">
+</p>
+
 | Method & path | Returns |
 |---|---|
 | `GET /` | The web UI (plus `/app.js`, `/game.js`, `/app.css` and `/fonts/*`) |
