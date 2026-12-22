@@ -58,6 +58,8 @@ cargo run --features server --bin calculator-server   # listens on 127.0.0.1:300
 
 Open `http://127.0.0.1:3000/` in a browser for the web UI (or try the [live demo](https://tokens.michelini.dev)): pick a provider and model, type your numbers, and the estimate updates as you type. The page has an 80s neon arcade look: the bill is drawn as a wall of 100 bricks split between prompt and completion cost, and you can play it. It is compiled into the binary and talks to the same API. Estimates are kept in the URL, so you can bookmark or share one.
 
+The Compare page (`/compare`) prices the same traffic on up to 20 models from any provider, cheapest first. One of them is the baseline, and the others show how much you would save or spend against it. Long-context prices are applied automatically when the prompt is big enough. It compares equal token counts: the same text can be more or fewer tokens on another provider.
+
 ![The web UI: a form on the left, the estimated cost and a wall of blue and purple bricks on the right](docs/images/web-ui.png)
 
 <p>
@@ -65,14 +67,18 @@ Open `http://127.0.0.1:3000/` in a browser for the web UI (or try the [live demo
   <img src="docs/images/web-ui-mobile.png" height="480" alt="The estimate on a phone-sized screen">
 </p>
 
+![The compare page: five models ranked by cost, with bars split between prompt and completion cost](docs/images/web-ui-compare.png)
+
 | Method & path | Returns |
 |---|---|
-| `GET /` | The web UI (plus `/app.js`, `/game.js`, `/app.css` and `/fonts/*`) |
+| `GET /`, `GET /compare` | The web UI pages (plus their `.js`, `.css` and `/fonts/*` files) |
 | `GET /health` | `{"status":"ok","version":"..."}` |
 | `GET /v1/providers` | List of provider keys |
 | `GET /v1/providers/{provider}/models` | Models with `input_per_million` / `output_per_million` USD prices |
 | `GET /v1/providers/{provider}/models/{model}` | One model. Ids with a slash work as-is (`/v1/providers/groq/models/openai/gpt-oss-120b`) |
+| `GET /v1/models` | Every provider with its models and prices |
 | `POST /v1/estimate` | Cost breakdown for a JSON body (see below) |
+| `POST /v1/compare` | The same traffic on several models, cheapest first (see below) |
 
 ```sh
 curl -s -X POST http://127.0.0.1:3000/v1/estimate \
@@ -82,7 +88,15 @@ curl -s -X POST http://127.0.0.1:3000/v1/estimate \
 #  "input":{"num_tokens":1000000,"cost":4.0},"output":{"num_tokens":500000,"cost":10.0},"total_tokens":1500000,"total_cost":14.0}
 ```
 
-`prompt_tokens` and `completion_tokens` are averages per request. Errors are JSON `{"error": "..."}`: 404 for an unknown provider or model in a path, 422 for an unknown provider or model or invalid fields in an estimate body, 415 without `Content-Type: application/json`.
+```sh
+curl -s -X POST http://127.0.0.1:3000/v1/compare \
+  -H 'content-type: application/json' \
+  -d '{"models":[{"provider":"anthropic","model":"claude-opus-5-6"},{"provider":"openai","model":"gpt-5.5"}],"prompt_tokens":1000,"completion_tokens":500,"requests":1000}'
+```
+
+`/v1/compare` takes 1 to 20 models, and the first one is the baseline. Each result has the same fields as an estimate, plus `base_model`, `is_baseline`, `cost_difference` (USD against the baseline) and `cost_ratio` (`null` if the baseline costs nothing). Unlike `/v1/estimate`, it picks the long-context price by prompt size: `model` is the entry that was used, and `base_model` is the model without the tier suffix. A model listed twice is returned once.
+
+`prompt_tokens` and `completion_tokens` are averages per request. Errors are JSON `{"error": "..."}`: 404 for an unknown provider or model in a path, 422 for an unknown provider or model or invalid fields in an estimate or compare body, 415 without `Content-Type: application/json`.
 
 To run it on an Ubuntu server with systemd and nginx, see [docs/deploy-ubuntu.md](docs/deploy-ubuntu.md).
 
