@@ -18,8 +18,8 @@ Prebuilt binaries for Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Wi
 
 ```sh
 # Example for macOS on Apple Silicon, replace the version and target as needed
-curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/v0.23.0/token_calculator-v0.23.0-aarch64-apple-darwin.tar.gz
-tar -xzf token_calculator-v0.23.0-aarch64-apple-darwin.tar.gz
+curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/v0.25.0/token_calculator-v0.25.0-aarch64-apple-darwin.tar.gz
+tar -xzf token_calculator-v0.25.0-aarch64-apple-darwin.tar.gz
 ./calculator
 ```
 
