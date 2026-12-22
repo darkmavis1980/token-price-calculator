@@ -1,9 +1,9 @@
 # Deploying the API on an Ubuntu server
 
-This runs `calculator-server` as a locked-down systemd service on `127.0.0.1:3000`, behind nginx for TLS and rate limiting.
+This runs `calculator-server` as a locked-down systemd service on `127.0.0.1:3300`, behind nginx for TLS and rate limiting.
 
 ```
-internet ──443──▶ nginx (TLS, 10 req/s per IP) ──▶ 127.0.0.1:3000 calculator-server (systemd)
+internet ──443──▶ nginx (TLS, 10 req/s per IP) ──▶ 127.0.0.1:3300 calculator-server (systemd)
 ```
 
 The API is available from **v0.23.0** onward. The server has no state, config files or outbound calls. Prices are compiled into the binary, so **a price update means deploying a new binary**.
@@ -63,7 +63,7 @@ sudo cp deploy/calculator-server.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now calculator-server
 systemctl status calculator-server
-curl -s http://127.0.0.1:3000/health    # {"status":"ok","version":"..."}
+curl -s http://127.0.0.1:3300/health    # {"status":"ok","version":"..."}
 ```
 
 The unit uses `DynamicUser=yes` and a strict sandbox, because the service needs no files or privileges. To change the port, edit `Environment=BIND_ADDR=...` and keep it on `127.0.0.1`.
@@ -86,7 +86,7 @@ Certbot installs a timer that renews the certificate automatically (`systemctl l
 
 ## 4. Firewall
 
-Only SSH and nginx should be reachable. Port 3000 stays private because the service binds to loopback.
+Only SSH and nginx should be reachable. Port 3300 stays private because the service binds to loopback.
 
 ```sh
 sudo ufw allow OpenSSH
@@ -110,17 +110,50 @@ curl -s -X POST https://YOUR.DOMAIN/v1/estimate \
 
 ## Updating
 
-Repeat step 1 with the new version (option A) or `git pull` and rebuild (option B). Then:
+Install the update script once, from a checkout of this repo (or copy the file over):
 
 ```sh
-sudo systemctl restart calculator-server
-curl -s http://127.0.0.1:3000/health   # the version field should show the new version
+sudo install -m 0755 deploy/update.sh /usr/local/bin/update-calculator
 ```
 
-The server shuts down cleanly on SIGTERM, so a restart drops no in-flight requests. Expect about a second of downtime. That's fine for this service.
+Then each update is one command:
+
+```sh
+sudo update-calculator v0.25.1
+```
+
+It downloads that release, verifies the checksum, swaps the binary, restarts the service and checks that `/health` reports the new version. If it doesn't, the previous binary is restored. To roll back, run it with an older tag. Expect about a second of downtime.
+
+If you built from source (option B), `git pull`, rebuild, install the binary as in step 1 and run `sudo systemctl restart calculator-server`.
+
+## Automatic deploys from GitHub
+
+`release.yml` deploys each new release by calling `.github/workflows/deploy.yml`, which connects over SSH and runs `update-calculator`. The job is skipped until `SSH_HOST` is set. To turn it on:
+
+1. Install the update script on the server (see above).
+2. Create a deploy user that can run only that script as root:
+
+   ```sh
+   sudo adduser --disabled-password --gecos "" deploy-calculator
+   echo 'deploy-calculator ALL=(root) NOPASSWD: /usr/local/bin/update-calculator' | sudo tee /etc/sudoers.d/deploy-calculator
+   sudo chmod 440 /etc/sudoers.d/deploy-calculator
+   sudo visudo -c
+   ```
+
+3. On your computer, create a key for this purpose only (`ssh-keygen -t ed25519 -f calculator_deploy -N ""`) and add `calculator_deploy.pub` to `/home/deploy-calculator/.ssh/authorized_keys` on the server.
+4. In the GitHub repo, under Settings → Secrets and variables → Actions, add:
+
+   | Kind | Name | Value |
+   |---|---|---|
+   | Secret | `SSH_PRIVATE_KEY` | contents of `calculator_deploy` |
+   | Secret | `SSH_USER` | `deploy-calculator` |
+   | Secret | `SSH_KNOWN_HOSTS` | output of `ssh-keyscan -p <port> <host>`, with the fingerprint checked by hand |
+   | Variable | `SSH_HOST` | the server's hostname or IP, exactly as used in `ssh-keyscan` |
+   | Variable | `SSH_PORT` | optional, defaults to 22 |
+
+To redeploy or roll back, run the Deploy workflow from the Actions tab with the tag. If `deploy/update.sh` changes, install it on the server again: the workflow doesn't update it.
 
 ## Not covered yet
 
 - **CORS.** Add it (with `tower-http`'s `CorsLayer`) only if a browser front end on another origin will call the API.
 - **Authentication.** The API is public and read-only. nginx rate limiting is the only abuse control.
-- **Automated deploys.** A GitHub Actions job could SSH in and run the update steps after each release.
