@@ -158,6 +158,12 @@ input[aria-invalid="true"] {
 }
 
 .hint { color: var(--muted); }
+
+/* Filled in once the prices load: keep its line free so the form doesn't jump */
+#model-price {
+  min-height: 1.3em;
+}
+
 .error { color: var(--error); }
 
 /* Result: the arcade screen */
