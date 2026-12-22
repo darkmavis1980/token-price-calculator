@@ -1,6 +1,6 @@
 # Tokens Price calculator
 
-This takes in account only for some models with the current pricing as of 2026-12-18 (standard tier, USD per 1M tokens).
+This takes in account only for some models with the current pricing as of 2026-12-18, or 2026-12-22 for Anthropic (standard tier, USD per 1M tokens).
 
 Models with long-context pricing have a separate entry with a suffix (e.g. `-200k`, `-272k`, `-100k`): pick that entry when your prompts exceed that size.
 
@@ -164,12 +164,14 @@ Third-party models resold through the Agent API (OpenAI, Anthropic, Google, xAI)
 - `claude-fable-5-2`: The Anthropic Claude Fable 5.2 model.
 - `claude-fable-5-1`: The Anthropic Claude Fable 5.1 model.
 - `claude-fable-5`: The Anthropic Claude Fable 5 model.
+- `claude-opus-5-6`: The Anthropic Claude Opus 5.6 model.
 - `claude-opus-5-5`: The Anthropic Claude Opus 5.5 model.
 - `claude-opus-5`: The Anthropic Claude Opus 5 model.
 - `claude-opus-4-8`: The Anthropic Claude Opus 4.8 model.
 - `claude-opus-4-7`: The Anthropic Claude Opus 4.7 model.
 - `claude-opus-4-6`: The Anthropic Claude Opus 4.6 model.
 - `claude-opus-4-5`: The Anthropic Claude Opus 4.5 model (deprecated, retires 2027-01-22).
+- `claude-sonnet-5-6`: The Anthropic Claude Sonnet 5.6 model.
 - `claude-sonnet-5-5`: The Anthropic Claude Sonnet 5.5 model.
 - `claude-sonnet-5`: The Anthropic Claude Sonnet 5 model.
 - `claude-sonnet-4-6`: The Anthropic Claude Sonnet 4.6 model.

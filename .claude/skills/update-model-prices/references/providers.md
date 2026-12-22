@@ -2,7 +2,7 @@
 
 Primary sources per provider, plus gotchas learned on previous runs. Update this file when a URL moves or a new trap shows up.
 
-Last verified: 2026-12-18.
+Last verified: 2026-12-18 (Anthropic: 2026-12-22).
 
 ## OpenAI
 - Pricing: https://developers.openai.com/api/docs/pricing (platform.openai.com/docs/pricing 301-redirects here)
