@@ -54,11 +54,11 @@ From v0.23.0 onward, the same calculator is also available as an HTTP API (axum 
 cargo run --features server --bin calculator-server   # listens on 127.0.0.1:3000, set BIND_ADDR to change it
 ```
 
-Open `http://127.0.0.1:3000/` in a browser for the web UI: pick a provider and model, type your numbers, and the estimate updates as you type. The page is compiled into the binary and talks to the same API. Estimates are kept in the URL, so you can bookmark or share one.
+Open `http://127.0.0.1:3000/` in a browser for the web UI: pick a provider and model, type your numbers, and the estimate updates as you type. The page has an 80s neon arcade look: the bill is drawn as a wall of 100 bricks split between prompt and completion cost, and you can play it. It is compiled into the binary and talks to the same API. Estimates are kept in the URL, so you can bookmark or share one.
 
 | Method & path | Returns |
 |---|---|
-| `GET /` | The web UI (plus `/app.js` and `/app.css`) |
+| `GET /` | The web UI (plus `/app.js`, `/game.js`, `/app.css` and `/fonts/*`) |
 | `GET /health` | `{"status":"ok","version":"..."}` |
 | `GET /v1/providers` | List of provider keys |
 | `GET /v1/providers/{provider}/models` | Models with `input_per_million` / `output_per_million` USD prices |
