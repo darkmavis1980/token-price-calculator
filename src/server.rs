@@ -10,14 +10,17 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::cost::{estimate, Estimate, EstimateError};
+use crate::cost::{compare, estimate, ComparedModel, Estimate, EstimateError, ModelRef};
 use crate::prices::{find_model_prices, get_provider_models, is_known_provider, PROVIDERS};
 
 pub fn app() -> Router {
     Router::new()
         // Web UI: static files compiled into the binary
         .route("/", get(web_index))
+        .route("/compare", get(web_compare))
+        .route("/common.js", get(web_common_js))
         .route("/app.js", get(web_js))
+        .route("/compare.js", get(web_compare_js))
         .route("/game.js", get(web_game_js))
         .route("/app.css", get(web_css))
         .route("/fonts/press-start-2p.woff2", get(|| async { font(FONT_DISPLAY) }))
@@ -27,7 +30,9 @@ pub fn app() -> Router {
         .route("/v1/providers/{provider}/models", get(list_models))
         // Wildcard, because some model ids contain a slash (`openai/gpt-oss-120b`)
         .route("/v1/providers/{provider}/models/{*model}", get(get_model))
+        .route("/v1/models", get(list_all_models))
         .route("/v1/estimate", post(create_estimate))
+        .route("/v1/compare", post(create_comparison))
         .fallback(not_found)
 }
 
@@ -56,6 +61,19 @@ impl From<JsonRejection> for ApiError {
     }
 }
 
+impl From<EstimateError> for ApiError {
+    fn from(err: EstimateError) -> Self {
+        let status = match err {
+            EstimateError::TooLarge => StatusCode::BAD_REQUEST,
+            EstimateError::UnknownProvider(_)
+            | EstimateError::UnknownModel { .. }
+            | EstimateError::NoModels
+            | EstimateError::TooManyModels => StatusCode::UNPROCESSABLE_ENTITY,
+        };
+        ApiError::new(status, err.to_string())
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct ModelPrice {
     pub id: String,
@@ -75,7 +93,28 @@ pub struct EstimateRequest {
     pub requests: u64,
 }
 
+#[derive(Debug, Serialize)]
+pub struct ProviderModels {
+    pub provider: &'static str,
+    pub models: Vec<ModelPrice>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompareRequest {
+    /// The first one is the baseline the others are measured against
+    pub models: Vec<ModelRef>,
+    /// Average prompt (input) tokens per request
+    pub prompt_tokens: u64,
+    /// Average completion (output) tokens per request
+    pub completion_tokens: u64,
+    pub requests: u64,
+}
+
 const INDEX_HTML: &str = include_str!("web/index.html");
+const COMPARE_HTML: &str = include_str!("web/compare.html");
+const COMMON_JS: &str = include_str!("web/common.js");
+const COMPARE_JS: &str = include_str!("web/compare.js");
 const APP_JS: &str = include_str!("web/app.js");
 const GAME_JS: &str = include_str!("web/game.js");
 const APP_CSS: &str = include_str!("web/app.css");
@@ -100,13 +139,29 @@ fn static_file(content_type: &'static str, body: &'static str) -> Response {
         .into_response()
 }
 
-async fn web_index() -> Response {
-    let mut response = static_file("text/html; charset=utf-8", INDEX_HTML);
+fn html_page(body: &'static str) -> Response {
+    let mut response = static_file("text/html; charset=utf-8", body);
     response.headers_mut().insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(CONTENT_SECURITY_POLICY),
     );
     response
+}
+
+async fn web_index() -> Response {
+    html_page(INDEX_HTML)
+}
+
+async fn web_compare() -> Response {
+    html_page(COMPARE_HTML)
+}
+
+async fn web_common_js() -> Response {
+    static_file("text/javascript; charset=utf-8", COMMON_JS)
+}
+
+async fn web_compare_js() -> Response {
+    static_file("text/javascript; charset=utf-8", COMPARE_JS)
 }
 
 async fn web_js() -> Response {
@@ -145,21 +200,33 @@ fn unknown_provider(provider: &str) -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, format!("unknown provider '{}'", provider))
 }
 
-async fn list_models(Path(provider): Path<String>) -> Result<Json<Vec<ModelPrice>>, ApiError> {
-    if !is_known_provider(&provider) {
-        return Err(unknown_provider(&provider));
-    }
-    let models = get_provider_models(&provider)
+fn provider_model_prices(provider: &str) -> Vec<ModelPrice> {
+    get_provider_models(provider)
         .into_iter()
         .filter_map(|id| {
-            find_model_prices(&provider, id).map(|(input, output)| ModelPrice {
+            find_model_prices(provider, id).map(|(input, output)| ModelPrice {
                 id: id.to_string(),
                 input_per_million: input,
                 output_per_million: output,
             })
         })
-        .collect();
-    Ok(Json(models))
+        .collect()
+}
+
+async fn list_models(Path(provider): Path<String>) -> Result<Json<Vec<ModelPrice>>, ApiError> {
+    if !is_known_provider(&provider) {
+        return Err(unknown_provider(&provider));
+    }
+    Ok(Json(provider_model_prices(&provider)))
+}
+
+async fn list_all_models() -> Json<Vec<ProviderModels>> {
+    Json(
+        PROVIDERS
+            .iter()
+            .map(|provider| ProviderModels { provider, models: provider_model_prices(provider) })
+            .collect(),
+    )
 }
 
 async fn get_model(Path((provider, model)): Path<(String, String)>) -> Result<Json<ModelPrice>, ApiError> {
@@ -181,15 +248,16 @@ async fn create_estimate(
     let Json(req) = payload?;
     estimate(&req.provider, &req.model, req.prompt_tokens, req.completion_tokens, req.requests)
         .map(Json)
-        .map_err(|err| {
-            let status = match err {
-                EstimateError::UnknownProvider(_) | EstimateError::UnknownModel { .. } => {
-                    StatusCode::UNPROCESSABLE_ENTITY
-                }
-                EstimateError::TooLarge => StatusCode::BAD_REQUEST,
-            };
-            ApiError::new(status, err.to_string())
-        })
+        .map_err(ApiError::from)
+}
+
+async fn create_comparison(
+    payload: Result<Json<CompareRequest>, JsonRejection>,
+) -> Result<Json<Vec<ComparedModel>>, ApiError> {
+    let Json(req) = payload?;
+    compare(&req.models, req.prompt_tokens, req.completion_tokens, req.requests)
+        .map(Json)
+        .map_err(ApiError::from)
 }
 
 async fn not_found() -> ApiError {
@@ -282,10 +350,70 @@ mod tests {
     #[test]
     fn web_ui_has_no_inline_script_or_style() {
         // The CSP blocks inline code, so it must not creep back into the page
-        assert!(!INDEX_HTML.contains("<script>"));
-        assert!(!INDEX_HTML.contains("<style"));
-        assert!(!INDEX_HTML.contains(" style="));
-        assert!(!INDEX_HTML.contains(" onclick="));
+        for page in [INDEX_HTML, COMPARE_HTML] {
+            assert!(!page.contains("<script>"));
+            assert!(!page.contains("<style"));
+            assert!(!page.contains(" style="));
+            assert!(!page.contains(" onclick="));
+        }
+    }
+
+    #[tokio::test]
+    async fn serves_every_script_and_link_of_each_page() {
+        for page in ["/", "/compare"] {
+            let (status, headers, body) = send_raw(get(page)).await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            assert!(headers.contains_key(header::CONTENT_SECURITY_POLICY), "{page}");
+            let urls: Vec<&str> = [r#"src="/"#, r#"href="/"#]
+                .iter()
+                .flat_map(|attr| body.split(attr).skip(1))
+                .filter_map(|rest| rest.split('"').next())
+                .collect();
+            // Two nav links, two fonts, the stylesheet and at least two scripts
+            assert!(urls.len() >= 7, "{page}: {urls:?}");
+            for url in urls {
+                let response = app().oneshot(get(&format!("/{url}"))).await.unwrap();
+                assert_eq!(response.status(), StatusCode::OK, "{page} -> /{url}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn lists_all_models_by_provider() {
+        let (status, body) = send(get("/v1/models")).await;
+        assert_eq!(status, StatusCode::OK);
+        let providers = body.as_array().unwrap();
+        assert_eq!(providers.len(), PROVIDERS.len());
+        for entry in providers {
+            let provider = entry["provider"].as_str().unwrap();
+            assert_eq!(entry["models"].as_array().unwrap().len(), get_provider_models(provider).len());
+        }
+    }
+
+    #[tokio::test]
+    async fn compares_models_cheapest_first() {
+        let (status, body) = send(post_json(
+            "/v1/compare",
+            r#"{"models":[{"provider":"anthropic","model":"claude-opus-5-6"},{"provider":"anthropic","model":"claude-sonnet-5-6"}],"prompt_tokens":1000,"completion_tokens":500,"requests":1000}"#,
+        ))
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body[0]["model"], "claude-sonnet-5-6");
+        assert_eq!(body[0]["base_model"], "claude-sonnet-5-6");
+        assert_eq!(body[0]["total_cost"], 7.0);
+        assert_eq!(body[0]["cost_difference"], -7.0);
+        assert_eq!(body[0]["cost_ratio"], 0.5);
+        assert_eq!(body[1]["is_baseline"], true);
+    }
+
+    #[tokio::test]
+    async fn compare_errors_are_422() {
+        for models in ["[]", r#"[{"provider":"openai","model":"gpt-typo"}]"#] {
+            let body = format!(r#"{{"models":{models},"prompt_tokens":1,"completion_tokens":1,"requests":1}}"#);
+            let (status, body) = send(post_json("/v1/compare", &body)).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(body["error"].is_string());
+        }
     }
 
     #[tokio::test]

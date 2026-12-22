@@ -135,6 +135,35 @@ pub fn find_model_prices(provider: &str, model: &str) -> Option<(f64, f64)> {
     }
 }
 
+/// Splits a long-context id into its base id and token threshold:
+/// `gpt-5.5-272k` -> `("gpt-5.5", 272_000)`. `None` for ids without a tier suffix.
+fn split_tier(id: &str) -> Option<(&str, u64)> {
+    let (base, suffix) = id.rsplit_once('-')?;
+    let thousands: u64 = suffix.strip_suffix('k')?.parse().ok()?;
+    Some((base, thousands.checked_mul(1000)?))
+}
+
+/// The base id of a listed model: itself, or the model a long-context entry belongs to.
+/// `None` when the provider or the model is not in the table.
+pub fn base_model(provider: &str, model: &str) -> Option<&'static str> {
+    let models = get_provider_models(provider);
+    let listed = *models.iter().find(|m| **m == model)?;
+    let base = split_tier(listed).and_then(|(base, _)| models.iter().find(|m| **m == base));
+    Some(base.copied().unwrap_or(listed))
+}
+
+/// The entry a prompt of this size is billed at: the long-context one when the prompt is over
+/// its threshold, the base model otherwise. `None` when the model is not in the table.
+pub fn model_for_prompt(provider: &str, model: &str, prompt_tokens: u64) -> Option<&'static str> {
+    let base = base_model(provider, model)?;
+    let tier = get_provider_models(provider)
+        .into_iter()
+        .filter_map(|id| split_tier(id).map(|(tier_base, threshold)| (id, tier_base, threshold)))
+        .filter(|(_, tier_base, threshold)| *tier_base == base && prompt_tokens > *threshold)
+        .max_by_key(|(_, _, threshold)| *threshold);
+    Some(tier.map_or(base, |(id, _, _)| id))
+}
+
 pub fn get_provider_models(provider: &str) -> Vec<&'static str> {
     match provider {
         "openai" => vec![
@@ -389,5 +418,39 @@ mod tests {
     fn test_get_model_prices_groq_gpt_oss() {
         assert_eq!(get_model_prices("groq", "openai/gpt-oss-120b"), (0.33, 0.71));
         assert_eq!(get_model_prices("groq", "openai/gpt-oss-20b"), (0.17, 0.36));
+    }
+
+    #[test]
+    fn test_base_model() {
+        assert_eq!(base_model("openai", "gpt-5.5-272k"), Some("gpt-5.5"));
+        assert_eq!(base_model("openai", "gpt-5.5"), Some("gpt-5.5"));
+        // Endings that only look like a tier suffix
+        assert_eq!(base_model("perplexity", "perplexity/kimi-k3"), Some("perplexity/kimi-k3"));
+        assert_eq!(base_model("groq", "openai/gpt-oss-120b"), Some("openai/gpt-oss-120b"));
+        assert_eq!(base_model("openai", "gpt-typo"), None);
+        assert_eq!(base_model("nope", "gpt-5.5"), None);
+    }
+
+    #[test]
+    fn test_model_for_prompt_picks_the_tier() {
+        // Only prompts over the threshold are billed at the long-context price
+        assert_eq!(model_for_prompt("openai", "gpt-5.5", 272_000), Some("gpt-5.5"));
+        assert_eq!(model_for_prompt("openai", "gpt-5.5", 272_001), Some("gpt-5.5-272k"));
+        assert_eq!(model_for_prompt("openai", "gpt-5.5-272k", 1000), Some("gpt-5.5"));
+        assert_eq!(model_for_prompt("anthropic", "claude-haiku-5-5", 100_001), Some("claude-haiku-5-5-100k"));
+        // No long-context entry
+        assert_eq!(model_for_prompt("openai", "gpt-5.4-mini", 1_000_000), Some("gpt-5.4-mini"));
+        assert_eq!(model_for_prompt("openai", "gpt-typo", 1), None);
+    }
+
+    #[test]
+    fn test_every_tier_entry_has_a_base_model() {
+        for provider in PROVIDERS {
+            for model in get_provider_models(provider) {
+                if let Some((base, _)) = split_tier(model) {
+                    assert_eq!(base_model(provider, model), Some(base));
+                }
+            }
+        }
     }
 }
