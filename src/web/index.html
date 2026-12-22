@@ -9,6 +9,7 @@
   <link rel="preload" href="/fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
+  <script src="/common.js" defer></script>
   <script src="/game.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
@@ -16,6 +17,10 @@
   <div class="tunnel" aria-hidden="true"></div>
   <main class="page">
     <header class="intro">
+      <nav class="nav" aria-label="Pages">
+        <a id="nav-estimate" href="/" aria-current="page">Estimate</a>
+        <a id="nav-compare" href="/compare">Compare</a>
+      </nav>
       <h1>Insert tokens</h1>
       <p>Pick a model and describe your traffic to see what it will cost. Prices are the providers' standard tier, in US dollars.</p>
     </header>
