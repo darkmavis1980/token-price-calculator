@@ -30,8 +30,8 @@ Releases from v0.23.0 onward include `calculator-server` in each archive. Earlie
 VERSION=v0.23.0
 TARGET=x86_64-unknown-linux-gnu
 cd /tmp
-curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/$VERSION/token_calculator-$VERSION-$TARGET.tar.gz
-curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/$VERSION/SHA256SUMS
+curl -LO https://github.com/darkmavis1980/token-price-calculator/releases/download/$VERSION/token_calculator-$VERSION-$TARGET.tar.gz
+curl -LO https://github.com/darkmavis1980/token-price-calculator/releases/download/$VERSION/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 tar -xzf token_calculator-$VERSION-$TARGET.tar.gz
 sudo install -m 0755 calculator-server /usr/local/bin/calculator-server
@@ -46,8 +46,8 @@ sudo apt update && sudo apt install -y build-essential curl git
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 . "$HOME/.cargo/env"
 
-git clone https://github.com/darkmavis1980/token_calculator.git
-cd token_calculator
+git clone https://github.com/darkmavis1980/token-price-calculator.git
+cd token-price-calculator
 cargo build --release --locked --features server --bin calculator-server
 sudo install -m 0755 target/release/calculator-server /usr/local/bin/calculator-server
 ```
