@@ -7,18 +7,18 @@ use num_format::{Locale, ToFormattedString};
 
 use token_calculator::cost::estimate;
 use token_calculator::helpers::format_usd;
-use token_calculator::prices::{find_model_prices, get_provider_models, is_known_provider, PROVIDERS};
+use token_calculator::prices::{find_model, provider_models, providers};
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
     /// The model to use as reference
-    #[arg(short, long, default_value = "", help = "The model to use as reference")]
-    model: String,
+    #[arg(short, long)]
+    model: Option<String>,
 
     /// The provider to use
-    #[arg(short, long, default_value = "", help = "The provider to use")]
-    provider: String,
+    #[arg(short, long)]
+    provider: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -34,34 +34,23 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let args = Args::parse();
 
-    let provider = if args.provider.is_empty() {
-        Select::new("What provider are you using?", PROVIDERS.to_vec())
-            .prompt()
-            .map_err(|e| e.to_string())?
-            .to_string()
-    } else {
-        args.provider
+    let provider = match args.provider {
+        Some(provider) => provider,
+        None => select("What provider are you using?", providers().collect())?,
     };
 
-    if !is_known_provider(&provider) {
-        return Err(format!(
-            "unknown provider '{}'. Known providers: {}",
-            provider,
-            PROVIDERS.join(", ")
-        ));
-    }
+    let models = provider_models(&provider).ok_or_else(|| {
+        let known: Vec<&str> = providers().collect();
+        format!("unknown provider '{}'. Known providers: {}", provider, known.join(", "))
+    })?;
 
-    let model = if args.model.is_empty() {
-        Select::new("What model are you using?", get_provider_models(&provider))
-            .prompt()
-            .map_err(|e| e.to_string())?
-            .to_string()
-    } else {
-        args.model
+    let model = match args.model {
+        Some(model) => model,
+        None => select("What model are you using?", models.iter().map(|m| m.id).collect())?,
     };
 
     // Check the model before asking for numbers, so a typo fails fast
-    if find_model_prices(&provider, &model).is_none() {
+    if find_model(&provider, &model).is_none() {
         return Err(format!(
             "unknown model '{}' for provider '{}'. Run without --model to pick from the list",
             model, provider
@@ -92,6 +81,10 @@ fn run() -> Result<(), String> {
     println!("Total tokens: {}", e.total_tokens.to_formatted_string(&Locale::en));
     println!("Total cost with {}: {} USD", provider, format_usd(e.total_cost));
     Ok(())
+}
+
+fn select(question: &str, options: Vec<&str>) -> Result<String, String> {
+    Select::new(question, options).prompt().map(str::to_string).map_err(|e| e.to_string())
 }
 
 fn read_number(lines: &mut impl Iterator<Item = io::Result<String>>, prompt: &str) -> Result<u64, String> {

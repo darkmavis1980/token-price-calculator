@@ -74,7 +74,7 @@ The Compare page (`/compare`) prices the same traffic on up to 20 models from an
 | `GET /`, `GET /compare` | The web UI pages (plus their `.js`, `.css` and `/fonts/*` files) |
 | `GET /health` | `{"status":"ok","version":"..."}` |
 | `GET /v1/providers` | List of provider keys |
-| `GET /v1/providers/{provider}/models` | Models with `input_per_million` / `output_per_million` USD prices |
+| `GET /v1/providers/{provider}/models` | Models with `input_per_million` / `output_per_million` USD prices. `base_model` is the model a long-context entry belongs to, and `long_context_threshold` is the prompt size it applies above (`null` for other models) |
 | `GET /v1/providers/{provider}/models/{model}` | One model. Ids with a slash work as-is (`/v1/providers/groq/models/openai/gpt-oss-120b`) |
 | `GET /v1/models` | Every provider with its models and prices |
 | `POST /v1/estimate` | Cost breakdown for a JSON body (see below) |

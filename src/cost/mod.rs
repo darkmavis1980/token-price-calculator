@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::prices::{base_model, find_model_prices, is_known_provider, model_for_prompt};
+use crate::prices::{find_model, model_for_prompt, provider_models};
 
 /// Prices in `src/prices.rs` are USD per this many tokens.
 pub const TOKENS_PER_PRICE_UNIT: f64 = 1_000_000.0;
@@ -71,18 +71,17 @@ pub fn estimate(
     completion_tokens: u64,
     requests: u64,
 ) -> Result<Estimate, EstimateError> {
-    if !is_known_provider(provider) {
+    if provider_models(provider).is_none() {
         return Err(EstimateError::UnknownProvider(provider.to_string()));
     }
-    let (input_price, output_price) =
-        find_model_prices(provider, model).ok_or_else(|| EstimateError::UnknownModel {
-            provider: provider.to_string(),
-            model: model.to_string(),
-        })?;
+    let priced = find_model(provider, model).ok_or_else(|| EstimateError::UnknownModel {
+        provider: provider.to_string(),
+        model: model.to_string(),
+    })?;
 
-    let input = CostResponse::calculate_cost(prompt_tokens, requests, input_price)
+    let input = CostResponse::calculate_cost(prompt_tokens, requests, priced.input)
         .ok_or(EstimateError::TooLarge)?;
-    let output = CostResponse::calculate_cost(completion_tokens, requests, output_price)
+    let output = CostResponse::calculate_cost(completion_tokens, requests, priced.output)
         .ok_or(EstimateError::TooLarge)?;
     let total_tokens = input
         .num_tokens
@@ -93,8 +92,8 @@ pub fn estimate(
         provider: provider.to_string(),
         model: model.to_string(),
         requests,
-        input_price_per_million: input_price,
-        output_price_per_million: output_price,
+        input_price_per_million: priced.input,
+        output_price_per_million: priced.output,
         input,
         output,
         total_tokens,
@@ -145,14 +144,15 @@ pub fn compare(
     let mut results: Vec<ComparedModel> = Vec::with_capacity(models.len());
     for ModelRef { provider, model } in models {
         // Ids that aren't listed fall through to `estimate`, which reports them
-        let priced = model_for_prompt(provider, model, prompt_tokens).unwrap_or(model);
-        let estimate = estimate(provider, priced, prompt_tokens, completion_tokens, requests)?;
-        if results.iter().any(|r| r.estimate.provider == *provider && r.estimate.model == priced) {
+        let priced = model_for_prompt(provider, model, prompt_tokens);
+        let priced_id = priced.map_or(model.as_str(), |m| m.id);
+        let estimate = estimate(provider, priced_id, prompt_tokens, completion_tokens, requests)?;
+        if results.iter().any(|r| r.estimate.provider == *provider && r.estimate.model == priced_id) {
             continue;
         }
         let baseline_cost = results.first().map_or(estimate.total_cost, |r| r.estimate.total_cost);
         results.push(ComparedModel {
-            base_model: base_model(provider, model).unwrap_or(model).to_string(),
+            base_model: priced.map_or(model.as_str(), |m| m.base_id()).to_string(),
             is_baseline: results.is_empty(),
             cost_difference: estimate.total_cost - baseline_cost,
             cost_ratio: (baseline_cost > 0.0).then(|| estimate.total_cost / baseline_cost),

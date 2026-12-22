@@ -6,7 +6,6 @@ const els = {
   provider: $("provider"),
   model: $("model"),
   modelPrice: $("model-price"),
-  result: document.querySelector(".result"),
   total: $("total"),
   totalContext: $("total-context"),
   promptTokens: $("prompt-tokens"),
@@ -17,21 +16,13 @@ const els = {
   tierHint: $("tier-hint"),
   tierHintText: $("tier-hint-text"),
   tierSwitch: $("tier-switch"),
-  status: $("status"),
-  version: $("version"),
 };
 
 const tokenFormat = new Intl.NumberFormat("en-US");
 
-let models = []; // [{ id, input_per_million, output_per_million }] for the selected provider
-let estimateTimer = null;
+let catalog = null; // the whole price list, see loadCatalog
+let models = []; // the selected provider's part of it
 let estimateSeq = 0;
-
-function showStatus(message) {
-  els.status.textContent = message;
-  els.status.hidden = !message;
-  els.result.classList.toggle("is-stale", Boolean(message));
-}
 
 function fillSelect(select, items, selected) {
   select.replaceChildren(
@@ -46,46 +37,28 @@ function fillSelect(select, items, selected) {
   select.disabled = items.length === 0;
 }
 
-// Long-context entries carry a threshold suffix, e.g. gpt-6.3-astra-272k
-function tierThreshold(id) {
-  const match = /-(\d+)k$/.exec(id);
-  return match ? Number(match[1]) * 1000 : null;
-}
-
-function selectedModel() {
-  return models.find((m) => m.id === els.model.value) || null;
-}
-
 function showModelPrice() {
-  const model = selectedModel();
-  if (!model) {
-    els.modelPrice.textContent = "";
-    return;
-  }
+  const model = models.find((m) => m.id === els.model.value);
   let text = `${formatUsd(model.input_per_million)} per 1M prompt tokens, ${formatUsd(model.output_per_million)} per 1M completion tokens.`;
-  const threshold = tierThreshold(model.id);
+  const threshold = model.long_context_threshold;
   if (threshold) {
     text += ` Long-context price: use it only when prompts exceed ${tokenFormat.format(threshold)} tokens.`;
   }
   els.modelPrice.textContent = text;
 }
 
-// Nothing switches tiers automatically, so point it out when the prompt size calls for it
+// This page prices exactly the model that is picked, so point out when the prompt size calls for
+// the long-context price
 function updateTierHint(promptTokens) {
   const current = els.model.value;
-  const longEntry = models.find((m) => {
-    const threshold = tierThreshold(m.id);
-    return threshold && m.id === `${current}-${threshold / 1000}k` && promptTokens > threshold;
-  });
-  if (!longEntry) {
-    els.tierHint.hidden = true;
-    return;
-  }
-  const threshold = tierThreshold(longEntry.id);
-  els.tierHintText.textContent = `Prompts over ${tokenFormat.format(threshold)} tokens are billed at the long-context price (${formatUsd(longEntry.input_per_million)} / ${formatUsd(longEntry.output_per_million)} per 1M).`;
+  const longEntry = models.find(
+    (m) => m.id !== current && m.base_model === current && promptTokens > m.long_context_threshold
+  );
+  els.tierHint.hidden = !longEntry;
+  if (!longEntry) return;
+  els.tierHintText.textContent = `Prompts over ${tokenFormat.format(longEntry.long_context_threshold)} tokens are billed at the long-context price (${formatUsd(longEntry.input_per_million)} / ${formatUsd(longEntry.output_per_million)} per 1M).`;
   els.tierSwitch.textContent = "Use long-context price";
   els.tierSwitch.dataset.model = longEntry.id;
-  els.tierHint.hidden = false;
 }
 
 function renderEstimate(estimate) {
@@ -114,8 +87,8 @@ function saveToUrl(values) {
 async function runEstimate() {
   const counts = NUMBER_FIELDS.map(readCount);
   const model = els.model.value;
-  if (counts.includes(null) || !model) {
-    showStatus(counts.includes(null) ? "Fix the highlighted field to update the estimate." : "");
+  if (counts.includes(null)) {
+    showStatus("Fix the highlighted field to update the estimate.");
     return;
   }
   const [prompt, completion, requests] = counts;
@@ -144,15 +117,9 @@ async function runEstimate() {
   }
 }
 
-function scheduleEstimate() {
-  clearTimeout(estimateTimer);
-  estimateTimer = setTimeout(runEstimate, ESTIMATE_DELAY_MS);
-}
-
-async function loadModels(provider, preferredModel) {
-  els.model.disabled = true;
-  models = await getJson(`/v1/providers/${encodeURIComponent(provider)}/models`);
-  const selected = models.some((m) => m.id === preferredModel) ? preferredModel : models[0] && models[0].id;
+function showModels(preferredModel) {
+  models = catalog.find((p) => p.provider === els.provider.value).models;
+  const selected = models.some((m) => m.id === preferredModel) ? preferredModel : models[0].id;
   fillSelect(
     els.model,
     models.map((m) => ({ value: m.id, label: m.id })),
@@ -163,57 +130,34 @@ async function loadModels(provider, preferredModel) {
 
 async function init() {
   const params = new URLSearchParams(location.search);
-  for (const field of NUMBER_FIELDS) {
-    if (params.has(field)) $(field).value = params.get(field);
-  }
+  fillCountsFromUrl(params);
+  catalog = await loadCatalog();
+  if (!catalog) return;
 
-  try {
-    const [providers, health] = await Promise.all([getJson("/v1/providers"), getJson("/health")]);
-    els.version.textContent = `Prices are compiled into token_calculator v${health.version}, so they change only when the server is updated.`;
+  const linked = catalog.find((p) => p.provider === params.get("provider")) || catalog[0];
+  fillSelect(
+    els.provider,
+    catalog.map(({ provider }) => ({ value: provider, label: providerName(provider) })),
+    linked.provider
+  );
+  showModels(params.get("model"));
 
-    const provider = providers.includes(params.get("provider")) ? params.get("provider") : providers[0];
-    fillSelect(
-      els.provider,
-      providers.map((p) => ({ value: p, label: providerName(p) })),
-      provider
-    );
-    await loadModels(provider, params.get("model"));
-    await runEstimate();
-  } catch (err) {
-    showStatus(`Couldn't load the price list: ${err.message}. Check that the server is running, then reload the page.`);
-  }
-
-  els.provider.addEventListener("change", async () => {
-    try {
-      await loadModels(els.provider.value, null);
-      await runEstimate();
-    } catch (err) {
-      showStatus(`Couldn't load models for ${providerName(els.provider.value)}: ${err.message}.`);
-    }
+  els.provider.addEventListener("change", () => {
+    showModels(null);
+    runEstimate();
   });
-
   els.model.addEventListener("change", () => {
     showModelPrice();
     runEstimate();
   });
-
-  for (const field of NUMBER_FIELDS) {
-    $(field).addEventListener("input", scheduleEstimate);
-  }
-
-  // Enter in a field recalculates instead of reloading the page
-  $("estimate-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    clearTimeout(estimateTimer);
-    runEstimate();
-  });
-
   els.tierSwitch.addEventListener("click", () => {
     els.model.value = els.tierSwitch.dataset.model;
     showModelPrice();
     runEstimate();
     els.model.focus();
   });
+  watchCounts($("estimate-form"), runEstimate);
+  runEstimate();
 }
 
 init();

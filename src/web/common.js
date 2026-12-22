@@ -10,7 +10,7 @@ const PROVIDER_NAMES = {
 };
 
 const NUMBER_FIELDS = ["prompt", "completion", "requests"];
-const ESTIMATE_DELAY_MS = 250;
+const TYPING_DELAY_MS = 250;
 
 const $ = (id) => document.getElementById(id);
 
@@ -70,4 +70,46 @@ function readCount(field) {
 // Point a nav link at the other page with the current values, so nothing has to be typed twice
 function carryOver(linkId, path, params) {
   $(linkId).href = `${path}?${params}`;
+}
+
+// A message under the result. `stale` dims the result, because it no longer matches the inputs.
+function showStatus(message, stale = true) {
+  $("status").textContent = message;
+  $("status").hidden = !message;
+  document.querySelector(".result").classList.toggle("is-stale", Boolean(message) && stale);
+}
+
+function fillCountsFromUrl(params) {
+  for (const field of NUMBER_FIELDS) {
+    if (params.has(field)) $(field).value = params.get(field);
+  }
+}
+
+// Calls `callback` shortly after typing stops in a number field, or at once on Enter
+let countsTimer = null;
+function watchCounts(form, callback) {
+  for (const field of NUMBER_FIELDS) {
+    $(field).addEventListener("input", () => {
+      clearTimeout(countsTimer);
+      countsTimer = setTimeout(callback, TYPING_DELAY_MS);
+    });
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTimeout(countsTimer);
+    callback();
+  });
+}
+
+// The whole price list, [{ provider, models: [{ id, base_model, ... }] }], or null after showing
+// why it couldn't be loaded
+async function loadCatalog() {
+  try {
+    const [catalog, health] = await Promise.all([getJson("/v1/models"), getJson("/health")]);
+    $("version").textContent = `Prices are compiled into token_calculator v${health.version}, so they change only when the server is updated.`;
+    return catalog;
+  } catch (err) {
+    showStatus(`Couldn't load the price list: ${err.message}. Check that the server is running, then reload the page.`);
+    return null;
+  }
 }

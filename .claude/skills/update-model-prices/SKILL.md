@@ -9,7 +9,7 @@ This repo is a CLI that estimates API spend from token counts. Its value depends
 
 ## 1. Read the current state
 
-Read `src/prices.rs` and the model sections of `README.md`. Note which providers exist (`PROVIDERS`), the model ids per provider, and the fallback (`_ =>`) price in each match. Run `cargo test` once to confirm a green baseline.
+Read `src/prices.rs` and the model sections of `README.md`. Note which providers exist (`PRICES`), and the model ids per provider. Run `cargo test` once to confirm a green baseline.
 
 If the user asked for a single provider or model, scope the rest of this workflow to just that.
 
@@ -39,14 +39,11 @@ Apply these rules consistently; they keep the menu usable and the numbers honest
 
 ## 4. Edit the code
 
-In `src/prices.rs` each model appears in **two** places — the provider's `get_<provider>_model_prices` match arm and the `get_provider_models` vec. Keep them in the same order (newest/flagship first, tier entries right after their base model). Set each provider's `_ =>` fallback to a sensible mid-range current model rather than a retired one.
+In `src/prices.rs` each model is one line in its provider's table: `model("id", input, output),`. The order is the menu order: newest/flagship first, tier entries right after their base model. The tier suffix is also the threshold the code uses (`-272k` means prompts over 272,000 tokens), so it must match the provider's rule.
 
-Tests:
-- Remove tests for models you removed.
-- Add or update a few spot-check tests per provider, including at least one tier entry.
-- Keep `test_every_listed_model_has_explicit_price` and `test_listed_models_are_unique` — they catch the most common mistake (a model in the menu silently falling through to the default price). If they don't exist yet, add them.
+Tests don't repeat the prices. They check that ids are unique, prices are above zero and tier entries follow their base, and a few use real models as examples, so update those if you remove one of them. Because no test would notice a mistyped price, read each changed line back against the provider's page.
 
-Adding a new provider means: add to `PROVIDERS` (bump the array length), add a `get_<provider>_model_prices` fn, wire it into `get_model_prices` and `get_provider_models`, add README section and a source URL to `references/providers.md`.
+Adding a new provider means: add a table and a line for it in `PRICES`, add its display name to `PROVIDER_NAMES` in `src/web/common.js`, add a README section and a source URL to `references/providers.md`.
 
 ## 5. Update the README
 

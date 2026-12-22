@@ -8,18 +8,14 @@ const els = {
   addModel: $("add-model"),
   addButton: $("add-button"),
   addHint: $("add-hint"),
-  result: document.querySelector(".result"),
   title: $("result-title"),
   summary: $("summary"),
   ranking: $("ranking"),
   announcer: $("announcer"),
-  status: $("status"),
-  version: $("version"),
 };
 
-let catalog = []; // [{ provider, models: [{ id, ... }] }], every entry in the price list
+let catalog = null; // the whole price list, see loadCatalog
 let chosen = []; // [{ provider, model }] with base ids. The first one is the baseline
-let compareTimer = null;
 let compareSeq = 0;
 
 // "groq/openai/gpt-oss-120b": provider keys have no slash, model ids can
@@ -29,28 +25,16 @@ function fromKey(key) {
   return { provider: key.slice(0, slash), model: key.slice(slash + 1) };
 }
 
-// Long-context entries are left out of the picker: the server applies them by prompt size
-function baseId(models, id) {
-  const base = id.replace(/-\d+k$/, "");
-  return base !== id && models.some((m) => m.id === base) ? base : id;
-}
-
 // The listed base model for a reference from the URL, or null if it isn't in the price list
 function resolve({ provider, model }) {
   const entry = catalog.find((p) => p.provider === provider);
-  if (!entry || !entry.models.some((m) => m.id === model)) return null;
-  return { provider, model: baseId(entry.models, model) };
+  const found = entry && entry.models.find((m) => m.id === model);
+  return found ? { provider, model: found.base_model } : null;
 }
 
 function unique(refs) {
   const seen = new Map(refs.map((ref) => [toKey(ref), ref]));
   return [...seen.values()];
-}
-
-function showStatus(message, stale = true) {
-  els.status.textContent = message;
-  els.status.hidden = !message;
-  els.result.classList.toggle("is-stale", Boolean(message) && stale);
 }
 
 function loadStored() {
@@ -82,7 +66,7 @@ function chooseInitialModels(params) {
   }
   let models = loadStored().map(resolve).filter(Boolean);
   if (models.length === 0) {
-    models = catalog.filter((p) => p.models.length > 0).map((p) => ({ provider: p.provider, model: p.models[0].id }));
+    models = catalog.map((p) => ({ provider: p.provider, model: p.models[0].id }));
   }
   const current = resolve({ provider: params.get("provider"), model: params.get("model") });
   chosen = unique(current ? [current, ...models] : models).slice(0, MAX_MODELS);
@@ -94,9 +78,10 @@ function fillPicker() {
   const groups = catalog.map(({ provider, models }) => {
     const group = document.createElement("optgroup");
     group.label = providerName(provider);
-    for (const { id } of models) {
+    // Long-context entries are left out: the server applies them by prompt size
+    for (const { id, base_model } of models) {
       const key = toKey({ provider, model: id });
-      if (baseId(models, id) !== id || taken.has(key)) continue;
+      if (id !== base_model || taken.has(key)) continue;
       group.append(new Option(id, key));
     }
     return group;
@@ -259,11 +244,11 @@ function announce(message) {
   els.announcer.textContent = message;
 }
 
-// After the list of models changes; `change` says how, for screen readers. The rows are rebuilt, so a button that had the focus is gone:
-// move the focus to the heading above them.
+// After the list of models changes; `change` says how, for screen readers. The rows are rebuilt, so
+// a button that had the focus is gone: move the focus to the heading above them.
 async function update(change) {
   const hadFocus = els.ranking.contains(document.activeElement);
-  clearTimeout(compareTimer);
+  clearTimeout(countsTimer);
   fillPicker();
   const rows = await runCompare();
   if (rows && change) announce(`${typeof change === "function" ? change(rows) : change} ${summaryText(rows)}`);
@@ -288,39 +273,18 @@ function addSelected() {
 
 async function init() {
   const params = new URLSearchParams(location.search);
-  for (const field of NUMBER_FIELDS) {
-    if (params.has(field)) $(field).value = params.get(field);
-  }
-
-  try {
-    const [models, health] = await Promise.all([getJson("/v1/models"), getJson("/health")]);
-    catalog = models;
-    els.version.textContent = `Prices are compiled into token_calculator v${health.version}, so they change only when the server is updated.`;
-  } catch (err) {
-    showStatus(`Couldn't load the price list: ${err.message}. Check that the server is running, then reload the page.`);
-    return;
-  }
+  fillCountsFromUrl(params);
+  catalog = await loadCatalog();
+  if (!catalog) return;
 
   const missing = chooseInitialModels(params);
   await update();
-  if (missing.length > 0 && els.status.hidden) {
+  if (missing.length > 0 && $("status").hidden) {
     showStatus(`Not in the price list, so left out: ${missing.join(", ")}.`, false);
   }
 
   els.addButton.addEventListener("click", addSelected);
-  for (const field of NUMBER_FIELDS) {
-    $(field).addEventListener("input", () => {
-      clearTimeout(compareTimer);
-      compareTimer = setTimeout(recalculate, ESTIMATE_DELAY_MS);
-    });
-  }
-
-  // Enter in a field recalculates instead of reloading the page
-  $("compare-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    clearTimeout(compareTimer);
-    recalculate();
-  });
+  watchCounts($("compare-form"), recalculate);
 }
 
 init();
