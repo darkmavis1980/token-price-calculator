@@ -36,7 +36,7 @@ CI (`.github/workflows/rust.yml`) runs `cargo build`, `cargo test` and `cargo te
 
 - `src/lib.rs`: the library both binaries use. `server` is compiled only with the `server` feature.
 - `src/main.rs`: the CLI. clap args, menus, stdin parsing, output. Rejects unknown providers/models, then calls `cost::estimate`. Bad input prints `Error: ...` and exits 1.
-- `src/prices.rs`: the whole data model. `PROVIDERS` array (`[&str; N]`), one `get_<provider>_model_prices` match per provider returning `(input, output)` as `f64`, a `get_model_prices` dispatcher, `get_provider_models` (menu list per provider), and `find_model_prices`, the strict lookup that returns `None` for ids not in the menu list.
+- `src/prices.rs`: the whole data model. One `&[Model]` table per provider (`Model { id, input, output }`), collected in `PRICES`. Lookups are strict: `providers()`, `provider_models(provider)`, `find_model(provider, id)` and `model_for_prompt(provider, id, prompt_tokens)` return `None` for anything not listed. `Model::base_id` / `long_context_threshold` read the tier suffix.
 - `src/cost/mod.rs`: `CostResponse { num_tokens: u64, cost: f64 }` (`tokens * requests * price / 1M`, `None` on overflow) and `estimate(...) -> Result<Estimate, EstimateError>`, the single entry point used by both front ends. `compare(...)` runs it over several models, cheapest first, with the first one as the baseline.
 - `src/server.rs`: axum `app()` router. `GET /` and `GET /compare` (web UI), `GET /health`, `GET /v1/providers`, `GET /v1/providers/{provider}/models[/{*model}]`, `GET /v1/models`, `POST /v1/estimate`, `POST /v1/compare`. JSON errors `{"error": ...}`. Tests use `tower::ServiceExt::oneshot`.
 - `src/web/`: the web UI, vanilla JS with no build step. Two pages: `index.html` + `app.js` + `game.js` (estimate) and `compare.html` + `compare.js` (compare), sharing `common.js`, `app.css` and `fonts/`. The nav is repeated in both HTML files. `game.js` draws the cost split as a playable brick wall and exposes `billWall` to `app.js`. `server.rs` embeds the files with `include_str!` / `include_bytes!` and serves each one from an explicit route (a new file needs a new route) under a strict CSP, so the page must not contain inline `<script>`, `<style>` or `style=` attributes (a test checks this). Setting styles from JS (`el.style.width = ...`) is allowed.
@@ -46,11 +46,11 @@ CI (`.github/workflows/rust.yml`) runs `cargo build`, `cargo test` and `cargo te
 
 ### Price table conventions (tests depend on these)
 
-- Every model appears **twice** in `src/prices.rs`: as a match arm in `get_<provider>_model_prices` and in the `get_provider_models` vec, in the same order (newest/flagship first, long-context tier entries right after their base model).
-- `test_every_listed_model_has_explicit_price` uses `include_str!("prices.rs")` to check that each menu entry has a literal `"id" => (` arm. Keep each arm on one line in the form `"id" => (in, out),`. Reformatting (e.g. rustfmt wrapping) breaks the test. `test_listed_models_are_unique` guards against duplicates.
-- Model names are the provider's real API ids. Long-context pricing is a separate, user-selected entry with a threshold suffix (`-200k`, `-272k`, `-100k`). The CLI and `/v1/estimate` never switch tiers; only `cost::compare` does, by prompt size, through `model_for_prompt`. It reads the threshold from the suffix, so the suffix must match the real threshold and the base id must be listed (a test checks the latter).
-- Each provider fn has a `_ =>` fallback price. Don't call `get_model_prices` from a front end: use `find_model_prices` / `estimate`, which reject ids that aren't listed.
-- Adding a provider means updating `PROVIDERS` (and its array length), adding a new `get_<provider>_model_prices`, adding an arm in both `get_model_prices` and `get_provider_models`, adding a README section, and adding a source URL in `.claude/skills/update-model-prices/references/providers.md`.
+- Every model is one line, `model("id", input, output),`, in its provider's table. Order matters, because it is the menu order: newest/flagship first, long-context tier entries right after their base model (a test checks the latter).
+- Tests check that ids are unique per provider, that every price is above zero, and that tier entries follow their base. They don't repeat the prices, so check those against the provider's page.
+- Model names are the provider's real API ids. Long-context pricing is a separate, user-selected entry with a threshold suffix (`-200k`, `-272k`, `-100k`). The CLI and `/v1/estimate` never switch tiers; only `cost::compare` does, by prompt size, through `model_for_prompt`. The threshold comes from the suffix, so the suffix must match the real one. The API returns it as `long_context_threshold`, so the web UI never parses ids.
+- There is no fallback price: an id that isn't listed is an error in every front end.
+- Adding a provider means a new table and a line for it in `PRICES`, a display name in `PROVIDER_NAMES` (`src/web/common.js`), a README section, and a source URL in `.claude/skills/update-model-prices/references/providers.md`.
 
 ### Updating prices
 
@@ -58,6 +58,5 @@ Use the `update-model-prices` project skill (`.claude/skills/update-model-prices
 
 ## Known traps
 
-- The price-arm format is load-bearing (see above). Don't run rustfmt over `src/prices.rs`.
+- An id ending in `-<number>k` is read as a long-context entry. If a provider ever names a real model that way, `test_long_context_entries_follow_their_base_model` fails and the rule needs an exception.
 - `cargo build` / `cargo test` without `--features server` skip the server entirely. Run the feature build too when you touch `src/lib.rs`, `src/cost` or `src/prices.rs` signatures.
-- The `_ =>` fallback arms and the `(0.002, 0.008)` unknown-provider value in `get_model_prices` still exist, but no front end reaches them any more.
