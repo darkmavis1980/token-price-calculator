@@ -32,8 +32,14 @@ const billWall = (() => {
   const COLORS = {
     prompt: color("--prompt"),
     completion: color("--completion"),
-    ink: color("--ink"),
+    ink: "",
   };
+  // The canvas inherits the text colour, which high-contrast mode replaces along with the background
+  const forcedColors = matchMedia("(forced-colors: active)");
+  const readInk = () => {
+    COLORS.ink = getComputedStyle(canvas).color;
+  };
+  readInk();
 
   let formatMoney = String;
   let total = 0;
@@ -333,6 +339,11 @@ const billWall = (() => {
   document.addEventListener("keyup", onKey);
   window.addEventListener("blur", () => {
     keys.left = keys.right = false;
+  });
+
+  forcedColors.addEventListener("change", () => {
+    readInk();
+    draw();
   });
 
   new ResizeObserver(resize).observe(canvas);

@@ -21,6 +21,8 @@ const els = {
   version: $("version"),
 };
 
+const tokenFormat = new Intl.NumberFormat("en-US");
+
 let models = []; // [{ id, input_per_million, output_per_million }] for the selected provider
 let estimateTimer = null;
 let estimateSeq = 0;
@@ -29,6 +31,19 @@ function showStatus(message) {
   els.status.textContent = message;
   els.status.hidden = !message;
   els.result.classList.toggle("is-stale", Boolean(message));
+}
+
+function fillSelect(select, items, selected) {
+  select.replaceChildren(
+    ...items.map(({ value, label }) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      option.selected = value === selected;
+      return option;
+    })
+  );
+  select.disabled = items.length === 0;
 }
 
 // Long-context entries carry a threshold suffix, e.g. gpt-6.3-astra-272k

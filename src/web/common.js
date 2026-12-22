@@ -14,7 +14,6 @@ const ESTIMATE_DELAY_MS = 250;
 
 const $ = (id) => document.getElementById(id);
 
-const tokenFormat = new Intl.NumberFormat("en-US");
 const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const usdSmall = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6 });
 
@@ -40,19 +39,6 @@ async function getJson(url, options) {
     throw new Error(message);
   }
   return body;
-}
-
-function fillSelect(select, items, selected) {
-  select.replaceChildren(
-    ...items.map(({ value, label }) => {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      option.selected = value === selected;
-      return option;
-    })
-  );
-  select.disabled = items.length === 0;
 }
 
 // Accepts "1000", "1,000", "1 000" or "1_000". Returns a number, or an error message.

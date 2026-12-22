@@ -60,12 +60,9 @@
 
     <section class="result" aria-labelledby="result-title">
       <h2 id="result-title" tabindex="-1">Cheapest first</h2>
-      <p id="summary" class="summary" aria-live="polite">–</p>
-      <p class="legend">
-        <span><span class="swatch swatch-prompt" aria-hidden="true"></span>Prompt tokens</span>
-        <span><span class="swatch swatch-completion" aria-hidden="true"></span>Completion tokens</span>
-      </p>
+      <p id="summary" class="summary">–</p>
       <ol id="ranking" class="ranking"></ol>
+      <p id="announcer" class="visually-hidden" aria-live="polite"></p>
       <p id="status" class="status" role="status" hidden></p>
       <p class="hint">This compares prices for the same number of tokens. The same text can be more or fewer tokens on another provider, and reasoning models often use more completion tokens for the same task.</p>
     </section>

@@ -12,6 +12,7 @@ const els = {
   title: $("result-title"),
   summary: $("summary"),
   ranking: $("ranking"),
+  announcer: $("announcer"),
   status: $("status"),
   version: $("version"),
 };
@@ -128,11 +129,14 @@ function formatTimes(ratio) {
   return `${ratio.toLocaleString("en-US", { maximumFractionDigits: ratio < 10 ? 2 : 0 })}x the cost`;
 }
 
+// The ratio check ignores floating-point noise between equal prices
+function costsTheSame(row) {
+  return row.cost_ratio === null ? row.cost_difference === 0 : Math.abs(row.cost_ratio - 1) < 1e-9;
+}
+
 function differenceText(row) {
   if (row.is_baseline) return "Baseline";
-  // The ratio check ignores floating-point noise between equal prices
-  const same = row.cost_ratio === null ? row.cost_difference === 0 : Math.abs(row.cost_ratio - 1) < 1e-9;
-  if (same) return "Same cost as the baseline";
+  if (costsTheSame(row)) return "Same cost as the baseline";
   const amount = formatUsd(Math.abs(row.cost_difference));
   return row.cost_difference < 0
     ? `Saves ${amount} (${formatPercentLess(row.cost_ratio)})`
@@ -156,13 +160,22 @@ function renderRow(row, highestCost) {
   name.append(element("span", "rank-model", row.base_model), element("span", "rank-provider", providerName(row.provider)));
   head.append(name, element("span", "rank-cost", formatUsd(row.total_cost)));
 
-  // Same colours as the brick wall: blue for prompt cost, purple for completion cost
+  // Same colours as the brick wall: blue for prompt cost, purple for completion cost. The bar only
+  // repeats the amounts written under it, so nothing depends on telling the colours apart.
   const bar = element("div", "bar");
   bar.setAttribute("aria-hidden", "true");
-  for (const [part, cost] of [["prompt", row.input.cost], ["completion", row.output.cost]]) {
-    const segment = element("span", `bar-${part}`);
-    segment.style.width = highestCost > 0 ? `${(cost / highestCost) * 100}%` : "0";
-    bar.append(segment);
+  const split = element("p", "rank-split");
+  for (const [part, label, cost] of [["prompt", "Prompt", row.input.cost], ["completion", "Completion", row.output.cost]]) {
+    if (cost > 0) {
+      const segment = element("span", `bar-${part}`);
+      segment.style.width = `${(cost / highestCost) * 100}%`;
+      bar.append(segment);
+    }
+    const swatch = element("span", `swatch swatch-${part}`);
+    swatch.setAttribute("aria-hidden", "true");
+    const amount = element("span", "rank-part");
+    amount.append(swatch, `${label} ${formatUsd(cost)}`);
+    split.append(amount, " ");
   }
 
   const foot = element("div", "rank-foot");
@@ -170,16 +183,16 @@ function renderRow(row, highestCost) {
   if (!row.is_baseline) {
     actions.append(rowButton("Make baseline", row.base_model, () => {
       chosen = unique([ref, ...chosen]);
-      update();
+      update(`${row.base_model} is now the baseline.`);
     }));
   }
   actions.append(rowButton("Remove", row.base_model, () => {
     chosen = chosen.filter((other) => toKey(other) !== toKey(ref));
-    update();
+    update(`Removed ${row.base_model}.`);
   }));
   foot.append(element("span", "rank-difference", differenceText(row)), actions);
 
-  item.append(head, bar);
+  item.append(head, bar, split);
   if (row.model !== row.base_model) {
     item.append(element("p", "hint", `Billed at the long-context price (${row.model}).`));
   }
@@ -187,12 +200,20 @@ function renderRow(row, highestCost) {
   return item;
 }
 
-function render(rows) {
+// What the ranking means for someone using the baseline model today
+function summaryText(rows) {
+  if (rows.length === 0) return "Add a model to start comparing.";
+  if (rows.length === 1) return "Add another model to compare.";
   const cheapest = rows[0];
+  const baseline = rows.find((row) => row.is_baseline);
+  if (baseline.total_cost === 0) return "Nothing to pay with these numbers.";
+  if (costsTheSame(cheapest)) return `${baseline.base_model} is already the lowest price here`;
+  return `Switching from ${baseline.base_model} to ${cheapest.base_model} saves ${formatUsd(-cheapest.cost_difference)}`;
+}
+
+function render(rows) {
   const highestCost = rows.length > 0 ? rows[rows.length - 1].total_cost : 0;
-  els.summary.textContent = cheapest
-    ? `${cheapest.base_model} costs ${formatUsd(cheapest.total_cost)}`
-    : "Add a model to start comparing.";
+  els.summary.textContent = summaryText(rows);
   els.ranking.replaceChildren(...rows.map((row) => renderRow(row, highestCost)));
 }
 
@@ -207,12 +228,13 @@ function saveToUrl(values, baseline) {
   store();
 }
 
+// Returns the new rows, or null if the comparison on screen wasn't updated
 async function runCompare() {
   const seq = ++compareSeq;
   const counts = NUMBER_FIELDS.map(readCount);
   if (counts.includes(null)) {
     showStatus("Fix the highlighted field to update the comparison.");
-    return;
+    return null;
   }
   const [prompt, completion, requests] = counts;
   try {
@@ -221,30 +243,47 @@ async function runCompare() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ models: chosen, prompt_tokens: prompt, completion_tokens: completion, requests }),
     });
-    if (seq !== compareSeq) return; // a newer request is on its way
+    if (seq !== compareSeq) return null; // a newer request is on its way
     render(rows);
     showStatus("");
     saveToUrl({ prompt, completion, requests }, rows.find((row) => row.is_baseline));
+    return rows;
   } catch (err) {
-    if (seq !== compareSeq) return;
-    showStatus(`Couldn't update the comparison: ${err.message}.`);
+    if (seq === compareSeq) showStatus(`Couldn't update the comparison: ${err.message}.`);
+    return null;
   }
 }
 
-// After the list of models changes. The rows are rebuilt, so a button that had the focus is gone:
+// Screen readers hear one short message per change instead of the whole rebuilt list
+function announce(message) {
+  els.announcer.textContent = message;
+}
+
+// After the list of models changes; `change` says how, for screen readers. The rows are rebuilt, so a button that had the focus is gone:
 // move the focus to the heading above them.
-async function update() {
+async function update(change) {
   const hadFocus = els.ranking.contains(document.activeElement);
   clearTimeout(compareTimer);
   fillPicker();
-  await runCompare();
+  const rows = await runCompare();
+  if (rows && change) announce(`${typeof change === "function" ? change(rows) : change} ${summaryText(rows)}`);
   if (hadFocus && !els.ranking.contains(document.activeElement)) els.title.focus({ preventScroll: true });
+}
+
+// After a number changes
+async function recalculate() {
+  const rows = await runCompare();
+  if (rows) announce(summaryText(rows));
 }
 
 function addSelected() {
   if (els.addButton.disabled || !els.addModel.value) return;
-  chosen = unique([...chosen, fromKey(els.addModel.value)]);
-  update();
+  const added = fromKey(els.addModel.value);
+  chosen = unique([...chosen, added]);
+  update((rows) => {
+    const row = rows.find((r) => r.provider === added.provider && r.base_model === added.model);
+    return `Added ${added.model}, ${formatUsd(row.total_cost)}.`;
+  });
 }
 
 async function init() {
@@ -272,7 +311,7 @@ async function init() {
   for (const field of NUMBER_FIELDS) {
     $(field).addEventListener("input", () => {
       clearTimeout(compareTimer);
-      compareTimer = setTimeout(runCompare, ESTIMATE_DELAY_MS);
+      compareTimer = setTimeout(recalculate, ESTIMATE_DELAY_MS);
     });
   }
 
@@ -280,7 +319,7 @@ async function init() {
   $("compare-form").addEventListener("submit", (event) => {
     event.preventDefault();
     clearTimeout(compareTimer);
-    runCompare();
+    recalculate();
   });
 }
 

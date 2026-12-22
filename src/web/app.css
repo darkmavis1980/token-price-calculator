@@ -93,7 +93,8 @@ h1 {
 
 .nav {
   display: flex;
-  gap: 1.75rem;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
   margin-bottom: 2rem;
 }
 
@@ -277,7 +278,9 @@ input[aria-invalid="true"] {
 .row dd {
   margin: 0;
   display: flex;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 1.25rem;
   color: var(--muted);
   text-align: right;
 }
@@ -360,11 +363,13 @@ button:active:not(:disabled) {
 
 .add-model {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 
+/* The button moves below when large text leaves no room for a readable model name */
 .add-model select {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 
@@ -372,23 +377,8 @@ button:active:not(:disabled) {
   margin: 0.25rem 0 1rem;
   font-size: 2rem;
   line-height: 1.15;
-  min-height: 1.15em;
+  min-height: 2.3em; /* two lines, so the ranking doesn't jump when the sentence changes */
   overflow-wrap: anywhere;
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
-  margin: 0 0 1rem;
-  color: var(--muted);
-  font-size: var(--step--1);
-}
-
-.legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.625rem;
 }
 
 .ranking {
@@ -440,6 +430,7 @@ button:active:not(:disabled) {
 
 .bar {
   display: flex;
+  gap: 3px;
   height: 14px;
   margin: 0.5rem 0;
 }
@@ -459,6 +450,20 @@ button:active:not(:disabled) {
   box-shadow: 0 0 12px color-mix(in srgb, var(--completion) 60%, transparent);
 }
 
+.rank-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0 0 0.25rem;
+  font-size: var(--step--1);
+}
+
+.rank-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
 .rank-foot {
   flex-wrap: wrap;
   align-items: center;
@@ -474,6 +479,7 @@ button:active:not(:disabled) {
 
 .rank-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -486,6 +492,16 @@ button:active:not(:disabled) {
 .result.is-stale .summary,
 .result.is-stale .ranking {
   opacity: 0.45;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Footer */
@@ -534,5 +550,46 @@ code {
   .row dd {
     justify-content: space-between;
     width: 100%;
+  }
+}
+
+/* Fingers need bigger targets than a mouse */
+@media (pointer: coarse) {
+  .nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .button-small {
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  /* Opposite edges, so Remove isn't hit by mistake */
+  .rank-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .rank-actions > :only-child {
+    margin-left: auto;
+  }
+}
+
+/* High-contrast mode replaces every colour: keep the ones that carry the cost split */
+@media (forced-colors: active) {
+  .bar span,
+  .swatch {
+    forced-color-adjust: none;
+  }
+
+  .nav a:not([aria-current]) {
+    border-color: Canvas;
+  }
+
+  .tunnel {
+    display: none;
   }
 }
