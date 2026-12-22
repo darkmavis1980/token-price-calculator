@@ -42,7 +42,7 @@ CI (`.github/workflows/rust.yml`) runs `cargo build`, `cargo test` and `cargo te
 - `src/web/`: the web UI (`index.html`, `app.js`, `game.js`, `app.css`, `fonts/`), vanilla JS with no build step. `game.js` draws the cost split as a playable brick wall and exposes `billWall` to `app.js`. `server.rs` embeds the files with `include_str!` / `include_bytes!` and serves each one from an explicit route (a new file needs a new route) under a strict CSP, so the page must not contain inline `<script>`, `<style>` or `style=` attributes (a test checks this). Setting styles from JS (`el.style.width = ...`) is allowed.
 - `src/bin/calculator-server.rs`: binds `BIND_ADDR`, serves, shuts down cleanly on SIGTERM/Ctrl-C.
 - `src/helpers.rs`: float-to-string formatting (`format_usd` shows 6 decimals for sub-cent amounts).
-- `deploy/`: systemd unit and nginx sample for the Ubuntu deployment.
+- `deploy/`: systemd unit, nginx sample and `update.sh` (installs a release on the server, with rollback) for the Ubuntu deployment. `.github/workflows/deploy.yml` runs it over SSH after each release (called by `release.yml`, skipped until the `SSH_HOST` variable is set) or by hand with a tag.
 
 ### Price table conventions (tests depend on these)
 

@@ -94,3 +94,13 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # A release created with GITHUB_TOKEN doesn't trigger other workflows, so call the deploy
+  # from here. Skipped until the SSH_HOST variable is set (docs/deploy-ubuntu.md).
+  deploy:
+    needs: release
+    if: vars.SSH_HOST != ''
+    uses: ./.github/workflows/deploy.yml
+    with:
+      tag: v${{ inputs.version }}
+    secrets: inherit
