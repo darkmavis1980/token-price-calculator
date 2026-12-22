@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::cost::{compare, estimate, ComparedModel, Estimate, EstimateError, ModelRef};
-use crate::prices::{find_model_prices, get_provider_models, is_known_provider, PROVIDERS};
+use crate::prices::{find_model, provider_models, providers, Model};
 
 pub fn app() -> Router {
     Router::new()
@@ -76,9 +76,25 @@ impl From<EstimateError> for ApiError {
 
 #[derive(Debug, Serialize)]
 pub struct ModelPrice {
-    pub id: String,
+    pub id: &'static str,
+    /// The model a long-context entry belongs to, the same as `id` for any other
+    pub base_model: &'static str,
     pub input_per_million: f64,
     pub output_per_million: f64,
+    /// Long-context entries only: for prompts with more tokens than this
+    pub long_context_threshold: Option<u64>,
+}
+
+impl From<&'static Model> for ModelPrice {
+    fn from(model: &'static Model) -> Self {
+        ModelPrice {
+            id: model.id,
+            base_model: model.base_id(),
+            input_per_million: model.input,
+            output_per_million: model.output,
+            long_context_threshold: model.long_context_threshold(),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -193,53 +209,38 @@ async fn health() -> Json<serde_json::Value> {
 }
 
 async fn list_providers() -> Json<Vec<&'static str>> {
-    Json(PROVIDERS.to_vec())
+    Json(providers().collect())
 }
 
 fn unknown_provider(provider: &str) -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, format!("unknown provider '{}'", provider))
 }
 
-fn provider_model_prices(provider: &str) -> Vec<ModelPrice> {
-    get_provider_models(provider)
-        .into_iter()
-        .filter_map(|id| {
-            find_model_prices(provider, id).map(|(input, output)| ModelPrice {
-                id: id.to_string(),
-                input_per_million: input,
-                output_per_million: output,
-            })
-        })
-        .collect()
+fn known_models(provider: &str) -> Result<&'static [Model], ApiError> {
+    provider_models(provider).ok_or_else(|| unknown_provider(provider))
 }
 
 async fn list_models(Path(provider): Path<String>) -> Result<Json<Vec<ModelPrice>>, ApiError> {
-    if !is_known_provider(&provider) {
-        return Err(unknown_provider(&provider));
-    }
-    Ok(Json(provider_model_prices(&provider)))
+    Ok(Json(known_models(&provider)?.iter().map(ModelPrice::from).collect()))
 }
 
 async fn list_all_models() -> Json<Vec<ProviderModels>> {
-    Json(
-        PROVIDERS
-            .iter()
-            .map(|provider| ProviderModels { provider, models: provider_model_prices(provider) })
-            .collect(),
-    )
+    let entry = |provider| ProviderModels {
+        provider,
+        models: provider_models(provider).unwrap_or_default().iter().map(ModelPrice::from).collect(),
+    };
+    Json(providers().map(entry).collect())
 }
 
 async fn get_model(Path((provider, model)): Path<(String, String)>) -> Result<Json<ModelPrice>, ApiError> {
-    if !is_known_provider(&provider) {
-        return Err(unknown_provider(&provider));
-    }
-    let (input, output) = find_model_prices(&provider, &model).ok_or_else(|| {
+    known_models(&provider)?;
+    let found = find_model(&provider, &model).ok_or_else(|| {
         ApiError::new(
             StatusCode::NOT_FOUND,
             format!("unknown model '{}' for provider '{}'", model, provider),
         )
     })?;
-    Ok(Json(ModelPrice { id: model, input_per_million: input, output_per_million: output }))
+    Ok(Json(ModelPrice::from(found)))
 }
 
 async fn create_estimate(
@@ -382,11 +383,11 @@ mod tests {
     async fn lists_all_models_by_provider() {
         let (status, body) = send(get("/v1/models")).await;
         assert_eq!(status, StatusCode::OK);
-        let providers = body.as_array().unwrap();
-        assert_eq!(providers.len(), PROVIDERS.len());
-        for entry in providers {
+        let entries = body.as_array().unwrap();
+        assert_eq!(entries.len(), providers().count());
+        for entry in entries {
             let provider = entry["provider"].as_str().unwrap();
-            assert_eq!(entry["models"].as_array().unwrap().len(), get_provider_models(provider).len());
+            assert_eq!(entry["models"].as_array().unwrap().len(), provider_models(provider).unwrap().len());
         }
     }
 
@@ -427,7 +428,7 @@ mod tests {
     async fn lists_providers() {
         let (status, body) = send(get("/v1/providers")).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body.as_array().unwrap().len(), PROVIDERS.len());
+        assert_eq!(body.as_array().unwrap().len(), providers().count());
     }
 
     #[tokio::test]
@@ -435,10 +436,15 @@ mod tests {
         let (status, body) = send(get("/v1/providers/anthropic/models")).await;
         assert_eq!(status, StatusCode::OK);
         let models = body.as_array().unwrap();
-        assert_eq!(models.len(), get_provider_models("anthropic").len());
+        assert_eq!(models.len(), provider_models("anthropic").unwrap().len());
         let opus = models.iter().find(|m| m["id"] == "claude-opus-5-5").unwrap();
         assert_eq!(opus["input_per_million"], 4.0);
         assert_eq!(opus["output_per_million"], 20.0);
+        assert_eq!(opus["base_model"], "claude-opus-5-5");
+        assert!(opus["long_context_threshold"].is_null());
+        let long = models.iter().find(|m| m["id"] == "claude-haiku-5-5-100k").unwrap();
+        assert_eq!(long["base_model"], "claude-haiku-5-5");
+        assert_eq!(long["long_context_threshold"], 100_000);
     }
 
     #[tokio::test]
