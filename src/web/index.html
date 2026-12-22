@@ -4,15 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LLM cost estimator</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='12' width='14' height='8' rx='2' fill='%232f6db5'/%3E%3Crect x='17' y='12' width='12' height='8' rx='2' fill='%23c98a1a'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23b44dff' d='M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z'/%3E%3Cpath fill='%23000' d='M5 3h6v1h1v1h1v6h-1v1h-1v1H5v-1H4v-1H3V5h1V4h1z'/%3E%3Cpath fill='%233d8bff' d='M7 4h2v8H7z'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
+  <script src="/game.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <div class="tunnel" aria-hidden="true"></div>
   <main class="page">
     <header class="intro">
-      <h1>What will it cost?</h1>
-      <p>Pick a model and describe your traffic. Prices are the providers' standard tier, in US dollars.</p>
+      <h1>Insert tokens</h1>
+      <p>Pick a model and describe your traffic to see what it will cost. Prices are the providers' standard tier, in US dollars.</p>
     </header>
 
     <form id="estimate-form" class="inputs" novalidate>
@@ -55,12 +60,16 @@
 
     <section class="result" aria-labelledby="result-title">
       <h2 id="result-title">Estimated cost</h2>
-      <output id="total" class="total" for="provider model prompt completion requests" aria-live="polite">–</output>
+      <div class="score">
+        <output id="total" class="total" for="provider model prompt completion requests" aria-live="polite">–</output>
+      </div>
       <p id="total-context" class="total-context"></p>
 
-      <div class="split" aria-hidden="true">
-        <span id="bar-prompt" class="split-prompt"></span>
-        <span id="bar-completion" class="split-completion"></span>
+      <canvas id="wall" class="wall" width="240" height="150" role="img" aria-label="Cost split"></canvas>
+      <p id="game-note" class="game-note"></p>
+      <div class="game-controls">
+        <button id="game-play" type="button" disabled>Play your bill</button>
+        <button id="game-sound" class="button-quiet" type="button">Sound off</button>
       </div>
 
       <dl class="breakdown">
