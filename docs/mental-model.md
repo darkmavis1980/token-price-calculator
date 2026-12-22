@@ -61,7 +61,7 @@ There are no config files, outbound network calls or persisted state. The server
 | CI | `.github/workflows/rust.yml`: build + test on push/PR to `main` |
 | Release | Manual, after merging to `main`: Actions → Release → Run workflow on `main` with the version (`0.25.0`). `release.yml` checks branch, version and tag, runs the tests, calls `build-artifacts.yml` (5 targets: Linux x86_64/ARM64, macOS ARM/Intel, Windows), adds `SHA256SUMS`, then creates the tag and the GitHub release. Tag pushes don't trigger it |
 
-The version in `Cargo.toml` is bumped by hand in the PR (the release workflow creates the tag), and so is the download example in the README (it hard-codes `v0.26.0`).
+The version in `Cargo.toml` is bumped by hand in the PR (the release workflow creates the tag), and so is the download example in the README.
 
 ## 10. Invariants & traps (read before editing)
 
