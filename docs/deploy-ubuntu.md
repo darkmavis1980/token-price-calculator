@@ -84,6 +84,20 @@ sudo certbot --nginx -d YOUR.DOMAIN   # gets a Let's Encrypt cert, adds the 443 
 
 Certbot installs a timer that renews the certificate automatically (`systemctl list-timers | grep certbot`).
 
+### Behind Cloudflare
+
+If Cloudflare proxies the domain (orange cloud), nginx sees Cloudflare's address for every visitor, so they all share one rate limit. Install the snippet that restores the real address, unless another site on the server already did:
+
+```sh
+sudo cp deploy/cloudflare-real-ip.conf /etc/nginx/snippets/
+```
+
+Then add this line to the site's `listen 443` block in `/etc/nginx/sites-available/token-calculator` (it is commented out in the sample), and run `sudo nginx -t && sudo systemctl reload nginx`:
+
+```nginx
+include /etc/nginx/snippets/cloudflare-real-ip.conf;
+```
+
 ## 4. Firewall
 
 Only SSH and nginx should be reachable. Port 3300 stays private because the service binds to loopback.

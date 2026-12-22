@@ -13,6 +13,11 @@ server {
     listen [::]:80;
     server_name api.example.com;  # CHANGE ME
 
+    # Behind Cloudflare, uncomment this (and install deploy/cloudflare-real-ip.conf). Without it, nginx
+    # sees Cloudflare's address for every visitor and they share one rate limit. After certbot, keep
+    # it in the `listen 443` block.
+    # include /etc/nginx/snippets/cloudflare-real-ip.conf;
+
     # Estimate bodies are tiny
     client_max_body_size 16k;
 
