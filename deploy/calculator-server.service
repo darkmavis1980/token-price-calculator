@@ -9,7 +9,7 @@ After=network-online.target
 [Service]
 ExecStart=/usr/local/bin/calculator-server
 # Loopback only: nginx is the public entry point (TLS, rate limiting)
-Environment=BIND_ADDR=127.0.0.1:3000
+Environment=BIND_ADDR=127.0.0.1:3300
 Restart=on-failure
 RestartSec=2
 
