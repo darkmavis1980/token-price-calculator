@@ -44,7 +44,7 @@ flowchart TD
 | Model id | The provider's real API id (`claude-opus-5-5`, `openai/gpt-oss-120b`), used as the match key |
 | Prompt / input tokens | Tokens sent per request ("prompt" in the UI) |
 | Completion / output tokens | Tokens generated per request (spelled "completition" in the UI) |
-| Tier entry | A second id with a suffix (`-200k`, `-272k`, `-100k`) holding the long-context price. Users pick it themselves, and nothing switches automatically by size |
+| Tier entry | A second id with a suffix (`-200k`, `-272k`, `-100k`) holding the long-context price. Users pick it themselves in the CLI and for estimates; comparisons pick it by prompt size |
 | Fallback price | The `_ =>` arm in each provider fn, returned for any unknown model id |
 
 ## 5. Conventions
@@ -76,7 +76,7 @@ The version in `Cargo.toml` is bumped by hand in the PR (the release workflow cr
 1. **The tests are coupled to the source text.** See §5. Keep each price arm on one line, in the form `"id" => (in, out),`.
 2. **Use the strict lookup.** `get_model_prices` still returns the `_ =>` fallback for unknown ids (and `(0.002, 0.008)` for an unknown provider). Front ends must go through `find_model_prices` or `cost::estimate`, which return `None` / `EstimateError` instead. The CLI and the API both do.
 3. **Two build configurations.** The axum/tokio server only compiles with `--features server`. Plain `cargo build` / `cargo test` never touch `src/server.rs`, so run `cargo test --features server` after changing library signatures. CI and the release workflow both use the feature.
-4. **Tier entries are user-selected.** Nothing compares the prompt size against the `-200k`/`-272k`/`-100k` thresholds. If you add auto-switching, the menu, the README and the API semantics all change.
+4. **Tier entries are user-selected, except in comparisons.** The CLI and `/v1/estimate` price exactly the id they are given. `cost::compare` (`/v1/compare` and the compare page) picks the `-200k`/`-272k`/`-100k` entry by prompt size, reading the threshold from the id suffix.
 5. **Prices are a dated snapshot.** The README's "as of" line and `references/providers.md` "Last verified" should move together whenever `src/prices.rs` changes. A deployed server keeps serving the prices it was built with until it is redeployed.
 
 Fixed on 2026-12-21, kept here so old notes make sense: `calculate_cost` returned the per-1M price instead of scaling (now `tokens × requests × price / 1M`), `i32` overflow (now `u64` with `checked_mul`), silent fallback for unknown `--model`/`--provider` (now an error), `.unwrap()` panics on bad input (now `Error: ...` and exit 1), the dead Perplexity "online" surcharge (removed), and the misleading `_price_input_1k` names (gone).
