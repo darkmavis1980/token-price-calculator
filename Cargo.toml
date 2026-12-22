@@ -1,6 +1,6 @@
 [package]
 name = "token_calculator"
-version = "0.26.2"
+version = "1.0.0"
 edition = "2021"
 default-run = "calculator"
 
