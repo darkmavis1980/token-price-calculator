@@ -1,7 +1,7 @@
 # Mental model: token_calculator
 
 Read this before you edit the code. It explains how the CLI is put together and where the traps are. The model and price list lives in [README.md](../README.md). The price-refresh workflow lives in [.claude/skills/update-model-prices/SKILL.md](../.claude/skills/update-model-prices/SKILL.md).
-_Last written: 2026-10-19 (v0.20.1, 40146f9). §10 updated 2026-12-21 for the library split and HTTP API (`src/lib.rs`, `src/server.rs`, `cost::estimate`); the diagrams in §2–3 still show the CLI-only layout. See CLAUDE.md for the current architecture list and [deploy-ubuntu.md](deploy-ubuntu.md) for serving the API._
+_Last written: 2026-10-19 (v0.20.1). Rewritten 2026-12-22 (after v1.0.1) for the library split, the HTTP API, the web UI and the single price table. See [deploy-ubuntu.md](deploy-ubuntu.md) for serving the API._
 
 ## 1. What the product is, in one breath
 
@@ -11,53 +11,45 @@ A small interactive Rust CLI (binary `calculator`). You pick an LLM provider and
 
 ```mermaid
 flowchart LR
-    main["src/main.rs<br/>CLI + prompts + output"] --> prices["src/prices.rs<br/>price table + model menus"]
-    main --> cost["src/cost/mod.rs<br/>CostResponse"]
-    main --> helpers["src/helpers.rs<br/>float formatting"]
+    main["src/main.rs<br/>CLI"] --> cost["src/cost/mod.rs<br/>estimate, compare"]
+    server["src/server.rs<br/>HTTP API"] --> cost
+    web["src/web/<br/>web UI"] -- HTTP --> server
+    cost --> prices["src/prices.rs<br/>price table"]
     skill["update-model-prices skill"] -. edits .-> prices
 ```
 
-There are only four source files. No config files, network calls or persisted state exist, and the only dependencies are `clap` (flags), `inquire` (select menus) and `num-format` (thousands separators).
+There are no config files, outbound network calls or persisted state. The server and its dependencies only compile with `--features server`.
 
 ## 3. The core loop
 
-```mermaid
-flowchart TD
-    args["clap Args<br/>--provider / --model"] --> pick["Select menus<br/>(only for missing flags)"]
-    pick --> lookup["get_model_prices<br/>(input, output) USD per 1M"]
-    lookup --> stdin["read 3 numbers from stdin"]
-    stdin --> calc["CostResponse::calculate_cost<br/>once for input, once for output"]
-    calc --> print["print per-side + total cost"]
-```
-
-1. `main` parses `--provider` / `--model`. Each one that's empty opens an `inquire::Select` menu, fed by `PROVIDERS` or `get_provider_models(provider)`.
-2. `get_model_prices(provider, model)` dispatches to `get_<provider>_model_prices`, which returns `(input, output)` in **USD per 1M tokens**.
-3. Three `stdin` lines are parsed as `i32`: average prompt tokens, average completion tokens and number of requests.
-4. `calculate_cost(tokens, requests, price)` runs once per side, and the results are summed and printed. **This step is currently broken.** See trap 1 in §10.
-5. A Perplexity add-on branch (`model.ends_with("online")`) adds per-request fees. No current model matches it, so it's dead code (trap 4).
+1. A front end gets a provider, a model id and three whole numbers: prompt tokens and completion tokens per request, and requests. The CLI opens a menu for a missing `--provider` or `--model`.
+2. `cost::estimate` looks the model up with `find_model`, which returns `None` for anything not listed. That becomes an `EstimateError`.
+3. `calculate_cost` runs once per side (`tokens × requests × price / 1M`), and the two are summed.
+4. `cost::compare` does this for several models, sorts them cheapest first and measures each against the first one it was given.
 
 ## 4. Domain vocabulary
 
 | Term | Meaning here |
 |---|---|
-| Provider | Lower-case key: `openai`, `google`, `perplexity`, `groq`, `anthropic` (`PROVIDERS`) |
-| Model id | The provider's real API id (`claude-opus-5-5`, `openai/gpt-oss-120b`), used as the match key |
+| Provider | Lower-case key: `openai`, `google`, `perplexity`, `groq`, `anthropic` |
+| Model id | The provider's real API id (`claude-opus-5-5`, `openai/gpt-oss-120b`) |
 | Prompt / input tokens | Tokens sent per request ("prompt" in the UI) |
-| Completion / output tokens | Tokens generated per request (spelled "completition" in the UI) |
+| Completion / output tokens | Tokens generated per request |
 | Tier entry | A second id with a suffix (`-200k`, `-272k`, `-100k`) holding the long-context price. Users pick it themselves in the CLI and for estimates; comparisons pick it by prompt size |
-| Fallback price | The `_ =>` arm in each provider fn, returned for any unknown model id |
+| Base model | The model a tier entry belongs to |
+| Baseline | The first model of a comparison, which the others are measured against |
 
 ## 5. Conventions
 
-- **Each model appears twice in `src/prices.rs`:** once as a match arm in `get_<provider>_model_prices` and once in the `get_provider_models` vec, in the same order (newest/flagship first, tier entries right after their base). The test `test_every_listed_model_has_explicit_price` uses `include_str!("prices.rs")` to check that every menu entry has a `"id" => (` arm. **If you reformat the arms (e.g. rustfmt splits a line), that test breaks.**
-- `test_listed_models_are_unique` guards against duplicate menu entries.
-- Adding a provider takes four edits: the `PROVIDERS` array (bump its length `[&str; N]`), a new `get_<provider>_model_prices`, a dispatch arm in `get_model_prices`, and an arm in `get_provider_models`. Add a README section and a URL in `references/providers.md` too.
-- Errors aren't handled. Every parse and prompt is `.unwrap()`, so bad input panics.
+- **Each model is one line in `src/prices.rs`:** `model("id", input, output),` in its provider's table, newest/flagship first, tier entries right after their base.
+- Tests check the table's structure (unique ids, prices above zero, tier entries after their base), not the prices themselves.
+- Adding a provider takes a table, a line in `PRICES`, a display name in `src/web/common.js`, a README section and a URL in `references/providers.md`.
+- Errors are values: the CLI prints `Error: ...` and exits 1, the API returns `{"error": "..."}`.
 - The update-model-prices skill sets the rules for which models go in: no "contact sales" or limited-access models, Groq production models only, today's price when a promo is running. Follow the skill, not your own memory of prices.
 
 ## 6. Data model
 
-The price table is the whole data model: `match` statements returning `(f32, f32)` tuples. `CostResponse { num_tokens: i32, cost: f32 }` is the only struct.
+`Model { id, input, output }`, prices as `f64` USD per 1M tokens. Tables are `&'static [Model]`, one per provider, collected in `PRICES`. Results are `Estimate` and `ComparedModel` in `src/cost/mod.rs`, which the API serialises as they are.
 
 ## 9. Running & shipping
 
@@ -73,8 +65,8 @@ The version in `Cargo.toml` is bumped by hand in the PR (the release workflow cr
 
 ## 10. Invariants & traps (read before editing)
 
-1. **The tests are coupled to the source text.** See §5. Keep each price arm on one line, in the form `"id" => (in, out),`.
-2. **Use the strict lookup.** `get_model_prices` still returns the `_ =>` fallback for unknown ids (and `(0.002, 0.008)` for an unknown provider). Front ends must go through `find_model_prices` or `cost::estimate`, which return `None` / `EstimateError` instead. The CLI and the API both do.
+1. **A tier suffix is data.** An id ending in `-<number>k` is a long-context entry, and the number is the threshold. A real model named that way would need an exception (a test fails first).
+2. **No test knows the right prices.** A mistyped price passes every test, so read changed lines back against the provider's page.
 3. **Two build configurations.** The axum/tokio server only compiles with `--features server`. Plain `cargo build` / `cargo test` never touch `src/server.rs`, so run `cargo test --features server` after changing library signatures. CI and the release workflow both use the feature.
 4. **Tier entries are user-selected, except in comparisons.** The CLI and `/v1/estimate` price exactly the id they are given. `cost::compare` (`/v1/compare` and the compare page) picks the `-200k`/`-272k`/`-100k` entry by prompt size, reading the threshold from the id suffix.
 5. **Prices are a dated snapshot.** The README's "as of" line and `references/providers.md` "Last verified" should move together whenever `src/prices.rs` changes. A deployed server keeps serving the prices it was built with until it is redeployed.
