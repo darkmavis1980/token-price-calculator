@@ -15,10 +15,13 @@ use crate::prices::{find_model_prices, get_provider_models, is_known_provider, P
 
 pub fn app() -> Router {
     Router::new()
-        // Web UI: three static files compiled into the binary
+        // Web UI: static files compiled into the binary
         .route("/", get(web_index))
         .route("/app.js", get(web_js))
+        .route("/game.js", get(web_game_js))
         .route("/app.css", get(web_css))
+        .route("/fonts/press-start-2p.woff2", get(|| async { font(FONT_DISPLAY) }))
+        .route("/fonts/jersey-10.woff2", get(|| async { font(FONT_BODY) }))
         .route("/health", get(health))
         .route("/v1/providers", get(list_providers))
         .route("/v1/providers/{provider}/models", get(list_models))
@@ -74,12 +77,15 @@ pub struct EstimateRequest {
 
 const INDEX_HTML: &str = include_str!("web/index.html");
 const APP_JS: &str = include_str!("web/app.js");
+const GAME_JS: &str = include_str!("web/game.js");
 const APP_CSS: &str = include_str!("web/app.css");
+const FONT_DISPLAY: &[u8] = include_bytes!("web/fonts/press-start-2p.woff2");
+const FONT_BODY: &[u8] = include_bytes!("web/fonts/jersey-10.woff2");
 
-/// Strict policy: the page loads only its own script, styles and API, nothing inline
+/// Strict policy: the page loads only its own scripts, styles, fonts and API, nothing inline
 /// (the favicon is a data: URI) and nothing from other origins.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+connect-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 fn static_file(content_type: &'static str, body: &'static str) -> Response {
     (
@@ -109,6 +115,22 @@ async fn web_js() -> Response {
 
 async fn web_css() -> Response {
     static_file("text/css; charset=utf-8", APP_CSS)
+}
+
+async fn web_game_js() -> Response {
+    static_file("text/javascript; charset=utf-8", GAME_JS)
+}
+
+fn font(body: &'static [u8]) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("font/woff2")),
+            (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=2592000")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 async fn health() -> Json<serde_json::Value> {
@@ -229,6 +251,32 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(headers[header::CONTENT_TYPE], "text/css; charset=utf-8");
         assert_eq!(headers[header::CACHE_CONTROL], "no-cache");
+    }
+
+    #[tokio::test]
+    async fn serves_game_script() {
+        let (status, headers, body) = send_raw(get("/game.js")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
+        assert!(body.contains("billWall"));
+    }
+
+    #[tokio::test]
+    async fn serves_every_font_the_css_uses() {
+        let urls: Vec<&str> = APP_CSS
+            .split("url(\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .filter(|url| url.starts_with("/fonts/"))
+            .collect();
+        assert_eq!(urls.len(), 2);
+        for url in urls {
+            let response = app().oneshot(get(url)).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{url}");
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "font/woff2");
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            assert!(bytes.starts_with(b"wOF2"), "{url}");
+        }
     }
 
     #[test]
