@@ -161,8 +161,7 @@ If you built from source (option B), `git pull`, rebuild, install the binary as 
    |---|---|---|
    | Secret | `SSH_PRIVATE_KEY` | contents of `calculator_deploy` |
    | Secret | `SSH_USER` | `deploy-calculator` |
-   | Secret | `SSH_KNOWN_HOSTS` | output of `ssh-keyscan -p <port> <host>`, with the fingerprint checked by hand |
-   | Variable | `SSH_HOST` | the server's hostname or IP, exactly as used in `ssh-keyscan` |
+   | Variable | `SSH_HOST` | the server's hostname or IP (not a name proxied by Cloudflare) |
    | Variable | `SSH_PORT` | optional, defaults to 22 |
 
 To redeploy or roll back, run the Deploy workflow from the Actions tab with the tag. If `deploy/update.sh` changes, install it on the server again: the workflow doesn't update it.

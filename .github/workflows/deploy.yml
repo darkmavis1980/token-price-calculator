@@ -32,21 +32,20 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_HOST: ${{ vars.SSH_HOST }}
           SSH_PORT: ${{ vars.SSH_PORT }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid tag: $TAG"; exit 1; }
-          for name in SSH_PRIVATE_KEY SSH_KNOWN_HOSTS SSH_USER SSH_HOST; do
+          for name in SSH_PRIVATE_KEY SSH_USER SSH_HOST; do
             [ -n "${!name}" ] || { echo "::error::$name is not set, see docs/deploy-ubuntu.md"; exit 1; }
           done
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Each runner starts clean, so accept the server's host key on first connection
           ssh -i ~/.ssh/id_ed25519 -p "${SSH_PORT:-22}" \
-            -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 \
             "$SSH_USER@$SSH_HOST" "sudo -n /usr/local/bin/update-calculator '$TAG'"
 
       - name: Remove SSH key

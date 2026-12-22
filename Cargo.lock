@@ -761,7 +761,7 @@ dependencies = [
 
 [[package]]
 name = "token_calculator"
-version = "0.26.1"
+version = "0.26.2"
 dependencies = [
  "axum",
  "clap",
