@@ -1,6 +1,6 @@
 # Tokens Price calculator
 
-This takes in account only for some models with the current pricing as of 2026-12-18 (standard tier, USD per 1M tokens).
+This takes in account only for some models with the current pricing as of 2026-12-18, or 2026-12-22 for Anthropic (standard tier, USD per 1M tokens).
 
 Models with long-context pricing have a separate entry with a suffix (e.g. `-200k`, `-272k`, `-100k`): pick that entry when your prompts exceed that size.
 
@@ -18,8 +18,8 @@ Prebuilt binaries for Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Wi
 
 ```sh
 # Example for macOS on Apple Silicon, replace the version and target as needed
-curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/v0.23.0/token_calculator-v0.23.0-aarch64-apple-darwin.tar.gz
-tar -xzf token_calculator-v0.23.0-aarch64-apple-darwin.tar.gz
+curl -LO https://github.com/darkmavis1980/token_calculator/releases/download/v0.25.0/token_calculator-v0.25.0-aarch64-apple-darwin.tar.gz
+tar -xzf token_calculator-v0.25.0-aarch64-apple-darwin.tar.gz
 ./calculator
 ```
 
@@ -54,11 +54,18 @@ From v0.23.0 onward, the same calculator is also available as an HTTP API (axum 
 cargo run --features server --bin calculator-server   # listens on 127.0.0.1:3000, set BIND_ADDR to change it
 ```
 
-Open `http://127.0.0.1:3000/` in a browser for the web UI: pick a provider and model, type your numbers, and the estimate updates as you type. The page is compiled into the binary and talks to the same API. Estimates are kept in the URL, so you can bookmark or share one.
+Open `http://127.0.0.1:3000/` in a browser for the web UI: pick a provider and model, type your numbers, and the estimate updates as you type. The page has an 80s neon arcade look: the bill is drawn as a wall of 100 bricks split between prompt and completion cost, and you can play it. It is compiled into the binary and talks to the same API. Estimates are kept in the URL, so you can bookmark or share one.
+
+![The web UI: a form on the left, the estimated cost and a wall of blue and purple bricks on the right](docs/images/web-ui.png)
+
+<p>
+  <img src="docs/images/web-ui-game.png" height="480" alt="Playing the bill as a brick-breaker, with part of the wall knocked out">
+  <img src="docs/images/web-ui-mobile.png" height="480" alt="The estimate on a phone-sized screen">
+</p>
 
 | Method & path | Returns |
 |---|---|
-| `GET /` | The web UI (plus `/app.js` and `/app.css`) |
+| `GET /` | The web UI (plus `/app.js`, `/game.js`, `/app.css` and `/fonts/*`) |
 | `GET /health` | `{"status":"ok","version":"..."}` |
 | `GET /v1/providers` | List of provider keys |
 | `GET /v1/providers/{provider}/models` | Models with `input_per_million` / `output_per_million` USD prices |
@@ -157,12 +164,14 @@ Third-party models resold through the Agent API (OpenAI, Anthropic, Google, xAI)
 - `claude-fable-5-2`: The Anthropic Claude Fable 5.2 model.
 - `claude-fable-5-1`: The Anthropic Claude Fable 5.1 model.
 - `claude-fable-5`: The Anthropic Claude Fable 5 model.
+- `claude-opus-5-6`: The Anthropic Claude Opus 5.6 model.
 - `claude-opus-5-5`: The Anthropic Claude Opus 5.5 model.
 - `claude-opus-5`: The Anthropic Claude Opus 5 model.
 - `claude-opus-4-8`: The Anthropic Claude Opus 4.8 model.
 - `claude-opus-4-7`: The Anthropic Claude Opus 4.7 model.
 - `claude-opus-4-6`: The Anthropic Claude Opus 4.6 model.
 - `claude-opus-4-5`: The Anthropic Claude Opus 4.5 model (deprecated, retires 2027-01-22).
+- `claude-sonnet-5-6`: The Anthropic Claude Sonnet 5.6 model.
 - `claude-sonnet-5-5`: The Anthropic Claude Sonnet 5.5 model.
 - `claude-sonnet-5`: The Anthropic Claude Sonnet 5 model.
 - `claude-sonnet-4-6`: The Anthropic Claude Sonnet 4.6 model.

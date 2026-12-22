@@ -83,12 +83,14 @@ pub fn get_anthropic_model_prices(model: &str) -> (f64, f64) {
         "claude-fable-5-2" => (8.0, 40.0),
         "claude-fable-5-1" => (10.0, 50.0),
         "claude-fable-5" => (10.0, 50.0),
+        "claude-opus-5-6" => (4.0, 20.0),
         "claude-opus-5-5" => (4.0, 20.0),
         "claude-opus-5" => (5.0, 25.0),
         "claude-opus-4-8" => (5.0, 25.0),
         "claude-opus-4-7" => (5.0, 25.0),
         "claude-opus-4-6" => (5.0, 25.0),
         "claude-opus-4-5" => (5.0, 25.0),
+        "claude-sonnet-5-6" => (2.0, 10.0),
         "claude-sonnet-5-5" => (2.0, 10.0),
         "claude-sonnet-5" => (2.0, 10.0),
         "claude-sonnet-4-6" => (3.0, 15.0),
@@ -207,12 +209,14 @@ pub fn get_provider_models(provider: &str) -> Vec<&'static str> {
             "claude-fable-5-2",
             "claude-fable-5-1",
             "claude-fable-5",
+            "claude-opus-5-6",
             "claude-opus-5-5",
             "claude-opus-5",
             "claude-opus-4-8",
             "claude-opus-4-7",
             "claude-opus-4-6",
             "claude-opus-4-5",
+            "claude-sonnet-5-6",
             "claude-sonnet-5-5",
             "claude-sonnet-5",
             "claude-sonnet-4-6",
@@ -363,8 +367,16 @@ mod tests {
 
     #[test]
     fn test_get_model_prices_anthropic_opus() {
+        assert_eq!(get_model_prices("anthropic", "claude-opus-5-6"), (4.0, 20.0));
         assert_eq!(get_model_prices("anthropic", "claude-opus-5-5"), (4.0, 20.0));
         assert_eq!(get_model_prices("anthropic", "claude-opus-4-6"), (5.0, 25.0));
+    }
+
+    #[test]
+    fn test_get_model_prices_anthropic_sonnet() {
+        // find_model_prices, because the fallback price is also (2.0, 10.0)
+        assert_eq!(find_model_prices("anthropic", "claude-sonnet-5-6"), Some((2.0, 10.0)));
+        assert_eq!(find_model_prices("anthropic", "claude-sonnet-4-6"), Some((3.0, 15.0)));
     }
 
     #[test]

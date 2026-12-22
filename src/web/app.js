@@ -1,4 +1,5 @@
 // Front end for the token_calculator HTTP API. Same origin, no dependencies.
+// The brick wall (billWall) lives in game.js.
 "use strict";
 
 const PROVIDER_NAMES = {
@@ -21,8 +22,6 @@ const els = {
   result: document.querySelector(".result"),
   total: $("total"),
   totalContext: $("total-context"),
-  barPrompt: $("bar-prompt"),
-  barCompletion: $("bar-completion"),
   promptTokens: $("prompt-tokens"),
   promptCost: $("prompt-cost"),
   completionTokens: $("completion-tokens"),
@@ -157,12 +156,11 @@ function readCount(field) {
 function renderEstimate(estimate) {
   const total = estimate.total_cost;
   els.total.textContent = formatUsd(total);
+  // The score font is monospaced (1em per character), so CSS can size it to fit
+  els.total.style.setProperty("--chars", els.total.textContent.length);
   els.totalContext.textContent = `${providerName(estimate.provider)} ${estimate.model}, ${tokenFormat.format(estimate.requests)} ${estimate.requests === 1 ? "request" : "requests"}`;
 
-  const promptShare = total > 0 ? (estimate.input.cost / total) * 100 : 0;
-  const completionShare = total > 0 ? (estimate.output.cost / total) * 100 : 0;
-  els.barPrompt.style.width = `${promptShare}%`;
-  els.barCompletion.style.width = `${completionShare}%`;
+  billWall.setEstimate(total, estimate.input.cost, formatUsd);
 
   els.promptTokens.textContent = tokenFormat.format(estimate.input.num_tokens);
   els.promptCost.textContent = formatUsd(estimate.input.cost);
