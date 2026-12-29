@@ -68,6 +68,7 @@ const OPENAI: &[Model] = &[
 const GOOGLE: &[Model] = &[
     model("gemini-4-carbon", 4.0, 20.0),
     model("gemini-4-neon", 3.0, 15.0),
+    model("gemini-helium", 1.5, 7.5),
     model("gemini-4-hydrogen", 1.5, 7.5),
     model("gemini-3.8-flash", 0.75, 3.75),
     model("gemini-3.6-flash", 0.75, 3.75),
