@@ -2,7 +2,7 @@
 
 **Live demo: [tokens.michelini.dev](https://tokens.michelini.dev)**
 
-This takes in account only for some models with the current pricing as of 2026-12-18, or 2026-12-22 for Anthropic (standard tier, USD per 1M tokens).
+This takes in account only for some models with the current pricing as of 2026-12-29 (standard tier, USD per 1M tokens).
 
 Models with long-context pricing have a separate entry with a suffix (e.g. `-200k`, `-272k`, `-100k`): pick that entry when your prompts exceed that size.
 
@@ -108,9 +108,10 @@ The CLI will ask you for the provider, for example 'openai', and the model you w
 
 - `gemini-4-carbon`: The Google Gemini 4 Carbon model.
 - `gemini-4-neon`: The Google Gemini 4 Neon model.
+- `gemini-helium`: The Google Gemini Helium model.
 - `gemini-4-hydrogen`: The Google Gemini 4 Hydrogen model.
-- `gemini-3.8-flash`: The Google Gemini 3.8 Flash model (introductory price until 2026-12-31, it doubles to $1.50 / $7.50 from 2027-01-01).
-- `gemini-3.6-flash`: The Google Gemini 3.6 Flash model (introductory price until 2026-12-31, it doubles to $1.50 / $7.50 from 2027-01-01).
+- `gemini-3.8-flash`: The Google Gemini 3.8 Flash model (introductory price through 2026-12-31, it doubles to $1.50 / $7.50 from 2027-01-01).
+- `gemini-3.6-flash`: The Google Gemini 3.6 Flash model (introductory price through 2026-12-31, it doubles to $1.50 / $7.50 from 2027-01-01).
 - `gemini-3.5-flash-lite`: The Google Gemini 3.5 Flash Lite model.
 - `gemini-3.1-pro-preview`: The Google Gemini 3.1 Pro Preview model.
 - `gemini-3.1-pro-preview-200k`: The Google Gemini 3.1 Pro Preview model, prompts over 200k tokens.
